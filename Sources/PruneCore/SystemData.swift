@@ -30,9 +30,10 @@ enum SystemData {
         guard bytes > minimumBytes else { return [] }
         return [CleanItem(
             url: trash, category: .systemData, name: tr("Trash"), kind: "Trash",
-            location: tr("Empty with Finder. Space is freed only after emptying."),
+            location: Fmt.tilde(trash.path),
             size: bytes, lastActivity: nil, isStale: false,
-            command: ["/usr/bin/osascript", "-e", "tell application \"Finder\" to empty the trash"])]
+            command: ["/usr/bin/osascript", "-e", "tell application \"Finder\" to empty the trash"],
+            reason: tr("Emptied by Finder — this can't be undone"))]
     }
 
     // MARK: Simulator runtimes
@@ -52,9 +53,10 @@ enum SystemData {
             return CleanItem(
                 url: URL(fileURLWithPath: "/simulator-runtime/" + identifier), category: .systemData,
                 name: name, kind: "Simulator runtime",
-                location: tr("Removed with xcrun simctl. Xcode can download it again."),
+                location: "xcrun simctl",
                 size: bytes, lastActivity: nil, isStale: false,
-                command: ["/usr/bin/xcrun", "simctl", "runtime", "delete", identifier])
+                command: ["/usr/bin/xcrun", "simctl", "runtime", "delete", identifier],
+                reason: tr("Simulator runtime — Xcode can download it again"))
         }
         .sorted { $0.size > $1.size }
     }
@@ -79,10 +81,11 @@ enum SystemData {
             let modified = (try? clone.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             return CleanItem(
                 url: clone, category: .systemData, name: bundle, kind: "Browser code-sign clone",
-                location: running ? trf("Quit %@ first", bundle) : "/private/var/folders/…/X · " + tr("moved to Trash"),
+                location: "/private/var/folders/…/X",
                 size: bytes, lastActivity: modified,
                 isStale: modified.map { Date().timeIntervalSince($0) > Scanner.staleAfter } ?? false,
-                reportOnly: running)
+                reportOnly: running,
+                reason: running ? trf("Quit %@ first", bundle) : tr("Temporary browser copy — made again when needed"))
         }
     }
 
@@ -111,25 +114,24 @@ enum SystemData {
             return CleanItem(
                 url: url, category: .systemData,
                 name: trf("Time Machine snapshot %@", stamp), kind: "snapshot",
-                location: tr("Size unknown. macOS also removes snapshots when it needs space."),
+                location: "tmutil",
                 size: 0, lastActivity: nil, isStale: false,
-                command: ["/usr/bin/tmutil", "deletelocalsnapshots", stamp])
+                command: ["/usr/bin/tmutil", "deletelocalsnapshots", stamp],
+                reason: tr("Size unknown. macOS also removes snapshots when it needs space."))
         }
     }
 
     // MARK: Group Container caches
 
-    /// Caches apps keep in ~/Library/Group Containers/<id>/Library/Caches. Messenger containers are
-    /// skipped here because the messenger category already covers their media caches.
+    /// Caches apps keep in ~/Library/Group Containers/<id>/Library/Caches. Messenger caches are
+    /// skipped here because the messenger category already covers them.
     static func groupContainerCaches() -> [CleanItem] {
-        let messengers = Set(Messengers.specs.map(\.container))
-        return children(of: home.appending(path: "Library/Group Containers")).compactMap { container -> CleanItem? in
+        children(of: home.appending(path: "Library/Group Containers")).compactMap { container -> CleanItem? in
             let id = container.lastPathComponent
-            guard !messengers.contains(id) else { return nil }
             let caches = container.appending(path: "Library/Caches")
-            guard FileManager.default.fileExists(atPath: caches.path) else { return nil }
+            guard !Messengers.claims(caches), FileManager.default.fileExists(atPath: caches.path) else { return nil }
             let item = measured(caches, name: id, kind: "Group Container cache",
-                                location: "~/Library/Group Containers")
+                                location: "~/Library/Group Containers", reason: tr("Cache — the app rebuilds it"))
             return item.size > minimumBytes ? item : nil
         }
     }
@@ -154,9 +156,10 @@ enum SystemData {
         var items: [CleanItem] = []
         for container in children(of: root) {
             let caches = container.appending(path: "Data/Library/Caches")
-            guard FileManager.default.fileExists(atPath: caches.path) else { continue }
+            guard !Messengers.claims(caches), FileManager.default.fileExists(atPath: caches.path) else { continue }
             let item = measured(caches, name: "\(container.lastPathComponent) · Caches", kind: "App cache",
-                                location: "~/Library/Containers/\(container.lastPathComponent) · \(tr("the app rebuilds it"))")
+                                location: "~/Library/Containers/\(container.lastPathComponent)",
+                                reason: tr("Cache — the app rebuilds it"))
             if item.size > minimumBytes { items.append(item) }
         }
         return items
@@ -169,16 +172,18 @@ enum SystemData {
             let appName = app.lastPathComponent
             for folder in appCacheFolders.sorted() {
                 let url = app.appending(path: folder)
-                guard FileManager.default.fileExists(atPath: url.path) else { continue }
+                guard !Messengers.claims(url), FileManager.default.fileExists(atPath: url.path) else { continue }
                 let item = measured(url, name: "\(appName) · \(folder)", kind: "App cache",
-                                    location: "~/Library/Application Support/\(appName) · \(tr("the app rebuilds it"))")
+                                    location: "~/Library/Application Support/\(appName)",
+                                    reason: tr("Cache — the app rebuilds it"))
                 if item.size > minimumBytes { items.append(item) }
             }
             for folder in rebuildableVMFolders[appName] ?? [] {
                 let url = app.appending(path: folder)
                 guard FileManager.default.fileExists(atPath: url.path) else { continue }
                 let item = measured(url, name: "\(appName) · \(folder)", kind: tr("VM images"),
-                                    location: "~/Library/Application Support/\(appName) · \(tr("downloaded again when needed"))")
+                                    location: "~/Library/Application Support/\(appName)",
+                                    reason: tr("Cache — downloads again when needed"))
                 if item.size > minimumBytes { items.append(item) }
             }
         }
@@ -225,7 +230,8 @@ enum SystemData {
             let holdsCache = appCacheFolders.contains { FileManager.default.fileExists(atPath: app.appending(path: $0).path) }
             if holdsCache { continue }
             let item0 = measured(app, name: app.lastPathComponent, kind: tr("App data"),
-                                 location: "~/Library/Application Support · " + tr("Check before removing: this app's data, settings or sessions"))
+                                 location: "~/Library/Application Support",
+                                 reason: tr("Check before removing: this app's data, settings or sessions"))
             var item = item0
             item.checkFirst = true
             if item.size > 500 * 1024 * 1024 { items.append(item) }
@@ -283,7 +289,8 @@ enum SystemData {
         for (id, members) in groups {
             let measuredMembers = members.map { member -> CleanItem in
                 measured(member.url, name: "\(id) · \(member.kind)", kind: tr("Leftover from an app"),
-                         location: "~/\(member.url.deletingLastPathComponent().lastPathComponent) · " + tr("Check before removing: the app is no longer installed"))
+                         location: Fmt.tilde(member.url.deletingLastPathComponent().path),
+                         reason: tr("Check before removing: the app is no longer installed"))
             }
             // A group is shown only when it is worth it; its members are removed together when ticked.
             guard measuredMembers.reduce(0, { $0 + $1.size }) > 50 * 1024 * 1024 else { continue }
@@ -299,7 +306,7 @@ enum SystemData {
         checkFirstPlaces.compactMap { place -> CleanItem? in
             let url = home.appending(path: place.path)
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-            var item = measured(url, name: place.name, kind: place.kind, location: Fmt.tilde(url.path) + " · " + tr(place.hint))
+            var item = measured(url, name: place.name, kind: place.kind, location: Fmt.tilde(url.path), reason: tr(place.hint))
             item.checkFirst = true
             return item.size > minimumBytes ? item : nil
         }
@@ -338,7 +345,7 @@ enum SystemData {
             if hideSimulatorVolumes, place.name == "Simulator runtimes" { return nil }
             guard let path = place.path, FileManager.default.fileExists(atPath: path) else { return nil }
             let item = measured(URL(fileURLWithPath: path), name: place.name, kind: place.kind,
-                                location: Fmt.tilde(path) + " · " + place.hint, reportOnly: true)
+                                location: Fmt.tilde(path), reason: tr(place.hint), reportOnly: true)
             return item.size > minimumBytes ? item : nil
         }
     }
@@ -358,7 +365,7 @@ enum SystemData {
         return path.isEmpty ? nil : path
     }
 
-    private static func measured(_ url: URL, name: String, kind: String, location: String,
+    private static func measured(_ url: URL, name: String, kind: String, location: String, reason: String,
                                  reportOnly: Bool = false) -> CleanItem {
         var m = Sizer.measure(url)
         // Sizer walks file by file and can come back empty for disk-image volumes; du counts them.
@@ -369,7 +376,7 @@ enum SystemData {
         return CleanItem(url: url, category: .systemData, name: name, kind: kind, location: location,
                          size: m.unique, lastActivity: modified,
                          isStale: modified.map { Date().timeIntervalSince($0) > Scanner.staleAfter } ?? false,
-                         shared: m.shared, reportOnly: reportOnly)
+                         shared: m.shared, reportOnly: reportOnly, reason: reason)
     }
 
     /// Allocated size in bytes from `du -sk`, or nil when du prints nothing. du exits non-zero when it

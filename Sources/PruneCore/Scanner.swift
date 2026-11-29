@@ -64,8 +64,8 @@ struct Scanner: Sendable {
         // after another; the shared cache inside GitActivity is locked, so repos with several projects still ask once.
         let git = GitActivity(home: home)
         let wanted = found.indices.filter { sizes[$0].unique + sizes[$0].shared > 0 }
-        var lastDates = [Date?](repeating: nil, count: found.count)
-        lastDates.withUnsafeMutableBufferPointer { buf in
+        var activity = [GitActivity.Activity](repeating: .init(date: nil, fromGit: false), count: found.count)
+        activity.withUnsafeMutableBufferPointer { buf in
             DispatchQueue.concurrentPerform(iterations: wanted.count) { k in
                 let i = wanted[k]
                 buf[i] = git.lastActivity(for: found[i].url.deletingLastPathComponent())
@@ -74,14 +74,24 @@ struct Scanner: Sendable {
         var items: [CleanItem] = []
         for (i, f) in found.enumerated() where sizes[i].unique + sizes[i].shared > 0 {
             let project = f.url.deletingLastPathComponent()
-            let last = lastDates[i]
+            let last = activity[i].date
+            let stale = last.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false
             items.append(CleanItem(
                 url: f.url, category: f.category, name: project.lastPathComponent, kind: f.kind,
                 location: Fmt.tilde(project.path), size: sizes[i].unique, lastActivity: last,
-                isStale: last.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false,
-                shared: sizes[i].shared))
+                isStale: stale, shared: sizes[i].shared, reason: Self.projectReason(activity[i], stale: stale)))
         }
         return items
+    }
+
+    private static func projectReason(_ activity: GitActivity.Activity, stale: Bool) -> String {
+        guard let date = activity.date else { return tr("No activity date — check before removing") }
+        let when = Fmt.relative(date)
+        if activity.fromGit {
+            return stale ? trf("Last commit %@", when) : trf("Last commit %@ — still active", when)
+        }
+        return stale ? trf("No git commits — folder changed %@", when)
+                     : trf("Folder changed %@ — still active", when)
     }
 
     private func walk(_ dir: URL, depth: Int, into found: inout [(url: URL, category: CategoryID, kind: String)]) {
@@ -147,16 +157,21 @@ struct Scanner: Sendable {
         for url in subdirectories(of: dev.appending(path: "Xcode/DerivedData")) {
             var parts = url.lastPathComponent.split(separator: "-")
             if parts.count > 1 { parts.removeLast() }
-            items.append(item(url, .xcode, name: parts.joined(separator: "-"), kind: "DerivedData"))
+            items.append(item(url, .xcode, name: parts.joined(separator: "-"), kind: "DerivedData",
+                              reason: tr("Build data — Xcode rebuilds it")))
         }
         for platform in ["iOS", "watchOS", "tvOS", "visionOS"] {
             for url in subdirectories(of: dev.appending(path: "Xcode/\(platform) DeviceSupport")) {
-                items.append(item(url, .xcode, name: url.lastPathComponent, kind: "\(platform) DeviceSupport"))
+                items.append(item(url, .xcode, name: url.lastPathComponent, kind: "\(platform) DeviceSupport",
+                                  reason: tr("Debug symbols — copied again when you connect the device")))
             }
         }
-        items.append(item(dev.appending(path: "Xcode/Archives"), .xcode, name: tr("Archives"), kind: "Xcode"))
-        items.append(item(dev.appending(path: "CoreSimulator/Caches"), .xcode, name: tr("Simulator caches"), kind: "CoreSimulator"))
-        items.append(item(home.appending(path: "Library/Caches/com.apple.dt.Xcode"), .xcode, name: tr("Xcode cache"), kind: "Caches"))
+        items.append(item(dev.appending(path: "Xcode/Archives"), .xcode, name: tr("Archives"), kind: "Xcode",
+                          reason: tr("Your build archives — check before removing")))
+        items.append(item(dev.appending(path: "CoreSimulator/Caches"), .xcode, name: tr("Simulator caches"), kind: "CoreSimulator",
+                          reason: tr("Cache — rebuilt when needed")))
+        items.append(item(home.appending(path: "Library/Caches/com.apple.dt.Xcode"), .xcode, name: tr("Xcode cache"), kind: "Caches",
+                          reason: tr("Cache — rebuilt when needed")))
         return items.filter { $0.size + $0.shared > 0 }
     }
 
@@ -182,7 +197,8 @@ struct Scanner: Sendable {
 
     func scanPackageCaches() -> [CleanItem] {
         Self.packageCachePaths
-            .map { item(home.appending(path: $0.path), .packageCaches, name: $0.name, kind: "~/" + $0.path) }
+            .map { item(home.appending(path: $0.path), .packageCaches, name: $0.name, kind: "~/" + $0.path,
+                        reason: $0.name == "Go build" ? tr("Cache — rebuilt when needed") : tr("Cache — downloads again when needed")) }
             .filter { $0.size + $0.shared > 0 }
     }
 
@@ -192,8 +208,9 @@ struct Scanner: Sendable {
             p.path.hasPrefix("Library/Caches/") ? String(p.path.dropFirst("Library/Caches/".count)) : nil
         })
         return subdirectories(of: caches)
-            .filter { !excluded.contains($0.lastPathComponent) && !$0.lastPathComponent.hasPrefix("com.apple.") }
-            .map { item($0, .appCaches, name: appName(for: $0.lastPathComponent), kind: $0.lastPathComponent) }
+            .filter { !excluded.contains($0.lastPathComponent) && !$0.lastPathComponent.hasPrefix("com.apple.") && !Messengers.claims($0) }
+            .map { item($0, .appCaches, name: appName(for: $0.lastPathComponent), kind: $0.lastPathComponent,
+                        reason: tr("Cache — the app rebuilds it")) }
             .filter { $0.size > 5_000_000 }
     }
 
@@ -201,7 +218,8 @@ struct Scanner: Sendable {
         let logs = home.appending(path: "Library/Logs")
         let children = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: nil)) ?? []
         return children
-            .map { item($0, .logs, name: $0.lastPathComponent, kind: "~/Library/Logs") }
+            .map { item($0, .logs, name: $0.lastPathComponent, kind: "~/Library/Logs",
+                        reason: tr("Diagnostic log — apps write new ones")) }
             .filter { $0.size > 1_000_000 }
     }
 
@@ -223,12 +241,16 @@ struct Scanner: Sendable {
         guard let out = Shell.run(docker, ["system", "df", "--format", "{{.Type}}\t{{.TotalCount}}\t{{.Reclaimable}}"]) else {
             return (.notRunning, [])
         }
-        let actions: [String: (name: String, kind: String, args: [String])] = [
-            "Images": ("Unused images", "images", ["image", "prune", "-a", "-f"]),
-            "Build Cache": ("Build cache", "build cache", ["builder", "prune", "-a", "-f"]),
-            "Containers": ("Stopped containers", "containers", ["container", "prune", "-f"]),
+        let actions: [String: (name: String, kind: String, args: [String], reason: String)] = [
+            "Images": ("Unused images", "images", ["image", "prune", "-a", "-f"],
+                       "No container uses them — pulled again when needed"),
+            "Build Cache": ("Build cache", "build cache", ["builder", "prune", "-a", "-f"],
+                            "Cache — rebuilt on the next build"),
+            "Containers": ("Stopped containers", "containers", ["container", "prune", "-f"],
+                           "May hold data — check before removing"),
             // No -a: only anonymous volumes. Named volumes (databases!) are never pruned.
-            "Local Volumes": ("Unused anonymous volumes", "volumes", ["volume", "prune", "-f"]),
+            "Local Volumes": ("Unused anonymous volumes", "volumes", ["volume", "prune", "-f"],
+                              "Volumes can hold databases — check before removing"),
         ]
         var items: [CleanItem] = []
         for line in out.split(separator: "\n") {
@@ -239,7 +261,7 @@ struct Scanner: Sendable {
             items.append(CleanItem(
                 url: URL(string: "docker://\(a.kind.replacingOccurrences(of: " ", with: "-"))")!,
                 category: .docker, name: tr(a.name), kind: a.kind, location: trf("%@ total", cols[1]) + " · docker \(a.args.prefix(2).joined(separator: " "))",
-                size: size, lastActivity: nil, isStale: false, command: [docker] + a.args))
+                size: size, lastActivity: nil, isStale: false, command: [docker] + a.args, reason: tr(a.reason)))
         }
         return (.running, items)
     }
@@ -261,7 +283,7 @@ struct Scanner: Sendable {
 
     // MARK: Helpers
 
-    private func item(_ url: URL, _ category: CategoryID, name: String, kind: String) -> CleanItem {
+    private func item(_ url: URL, _ category: CategoryID, name: String, kind: String, reason: String) -> CleanItem {
         progress?.tick(1, url.path)
         let m = FileManager.default.fileExists(atPath: url.path) ? Sizer.measure(url) : (unique: Int64(0), shared: Int64(0))
         let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
@@ -269,7 +291,7 @@ struct Scanner: Sendable {
                          location: Fmt.tilde(url.deletingLastPathComponent().path), size: m.unique,
                          lastActivity: modified,
                          isStale: modified.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false,
-                         shared: m.shared)
+                         shared: m.shared, reason: reason)
     }
 
     private func subdirectories(of url: URL) -> [URL] {
@@ -383,13 +405,19 @@ enum Sizer {
 
 /// Last commit time of the git repo a project lives in, falling back to the folder's modification date.
 final class GitActivity: @unchecked Sendable {
+    /// When a project last changed, and whether that is its last commit or only the folder's date.
+    struct Activity: Sendable {
+        let date: Date?
+        let fromGit: Bool
+    }
+
     private let home: URL
-    private var cache: [String: Date?] = [:]
+    private var cache: [String: Activity] = [:]
     private let lock = NSLock()
 
     init(home: URL) { self.home = home }
 
-    func lastActivity(for project: URL) -> Date? {
+    func lastActivity(for project: URL) -> Activity {
         var dir = project
         while dir.path.count > home.path.count {
             if FileManager.default.fileExists(atPath: dir.appending(path: ".git").path) {
@@ -397,15 +425,16 @@ final class GitActivity: @unchecked Sendable {
                 let known = cache[dir.path]
                 lock.unlock()
                 if let cached = known { return cached }
-                let date = commitDate(dir) ?? modified(project)
+                let commit = commitDate(dir)
+                let result = Activity(date: commit ?? modified(project), fromGit: commit != nil)
                 lock.lock()
-                cache[dir.path] = date
+                cache[dir.path] = result
                 lock.unlock()
-                return date
+                return result
             }
             dir = dir.deletingLastPathComponent()
         }
-        return modified(project)
+        return Activity(date: modified(project), fromGit: false)
     }
 
     private func modified(_ url: URL) -> Date? {
@@ -425,8 +454,8 @@ enum Trasher {
     /// `leftover` additionally allows a single entry directly inside one of the ~/Library folders where
     /// apps keep data; only the uninstall flow sets it, for files it matched to that app.
     static func isSafe(_ url: URL, leftover: Bool = false, checkFirst: Bool = false) -> Bool {
-        // Folders the user chose to ignore are never removed, by either front end.
-        if IgnoreList.contains(url) { return false }
+        // Excluded items, and folders that hold one, are never removed, by either front end.
+        if IgnoreList.protects(url) { return false }
         // Check-first folders (editor extensions, app archives, models) are allowed only inside their own folders.
         if checkFirst {
             let p = url.resolvingSymlinksInPath().standardizedFileURL.path
@@ -514,7 +543,15 @@ enum Trasher {
 
     static func trash(_ items: [CleanItem]) -> Result {
         var result = Result(entry: HistoryEntry(date: Date(), items: []))
+        // The list may have changed in the other front end since this one read it.
+        IgnoreList.reload()
         for item in items {
+            // Checked first, because command items never reach `isSafe`.
+            if !item.reportOnly && IgnoreList.protects(item.url) {
+                result.failures.append(Failure(name: item.name, reason: tr("In your never-clean list, or holds something that is."),
+                                               hint: tr("Change the list in Settings › Scanning."), id: item.id))
+                continue
+            }
             if let command = item.command, let bin = command.first {
                 let run = Shell.capture(bin, Array(command.dropFirst()), timeout: 600)
                 if run.status == 0 {
@@ -529,10 +566,10 @@ enum Trasher {
                 continue
             }
             // Report-only items show their size and nothing more; Prune never removes them, and says so
-            // instead of skipping them silently. The location line already says where they are removed.
+            // instead of skipping them silently. The reason line already says where they are removed.
             guard !item.reportOnly else {
                 result.failures.append(Failure(name: item.name, reason: tr("Prune only reports this. It is not removed."),
-                                               hint: item.location, id: item.id))
+                                               hint: item.reason.isEmpty ? item.location : item.reason, id: item.id))
                 continue
             }
             guard isSafe(item.url, leftover: item.isLeftover, checkFirst: item.checkFirst) else {

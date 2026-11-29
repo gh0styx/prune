@@ -27,13 +27,32 @@ func fail(_ s: String, code: Int32 = 1) -> Never {
 
 func bytes(_ b: Int64) -> String { Fmt.bytes(b) }
 
-/// Left-aligned text padded to `width` columns (padding is applied before colors are added).
+/// Number of terminal columns the text takes. ANSI color codes take none.
+func visibleWidth(_ s: String) -> Int {
+    var count = 0
+    var inEscape = false
+    for ch in s {
+        if inEscape {
+            if ch == "m" { inEscape = false }
+        } else if ch == "\u{1B}" {
+            inEscape = true
+        } else {
+            count += 1
+        }
+    }
+    return count
+}
+
+/// Left-aligned text padded to `width` columns. A text that is already too wide still gets one space,
+/// so it never runs into the next column.
 func column(_ s: String, _ width: Int) -> String {
-    s.count >= width ? s : s + String(repeating: " ", count: width - s.count)
+    let w = visibleWidth(s)
+    return w >= width ? s + " " : s + String(repeating: " ", count: width - w)
 }
 
 func rightColumn(_ s: String, _ width: Int) -> String {
-    s.count >= width ? s : String(repeating: " ", count: width - s.count) + s
+    let w = visibleWidth(s)
+    return w >= width ? s : String(repeating: " ", count: width - w) + s
 }
 
 /// A small horizontal bar for a fraction 0...1.

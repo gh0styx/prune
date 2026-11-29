@@ -55,9 +55,12 @@ enum LargeFileScanner {
         var seen = 0
         while let url = e.nextObject() as? URL {
             guard let v = try? url.resourceValues(forKeys: Set(keys)) else { continue }
+            if IgnoreList.contains(url) {
+                if v.isDirectory == true { e.skipDescendants() }
+                continue
+            }
             if v.isDirectory == true {
                 let name = url.lastPathComponent
-                if IgnoreList.contains(url) { e.skipDescendants(); continue }
                 if url.path == library || name == "node_modules" || name == "CloudStorage" { e.skipDescendants() }
                 continue
             }
@@ -72,7 +75,8 @@ enum LargeFileScanner {
                 url: url, category: .largeFiles, name: url.lastPathComponent,
                 kind: url.pathExtension.isEmpty ? kind.label : "\(kind.label) · \(url.pathExtension.lowercased())",
                 location: Fmt.tilde(url.deletingLastPathComponent().path), size: size, lastActivity: modified,
-                isStale: modified.map { Date().timeIntervalSince($0) > 60 * 60 * 24 * 365 } ?? false))
+                isStale: modified.map { Date().timeIntervalSince($0) > 60 * 60 * 24 * 365 } ?? false,
+                reason: DiskScanner.largeFileReason))
         }
         return items.sorted { $0.size > $1.size }
     }

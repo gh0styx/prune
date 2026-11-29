@@ -53,7 +53,7 @@ struct OverviewView: View {
                         items: Array(store.staleProjects.prefix(6)),
                         empty: store.isScanning ? "Looking through your projects…" : "Every project is active. Nice.",
                         route: .category(.nodeModules),
-                        detail: { trf("last commit %@", Fmt.relative($0.lastActivity)) })
+                        detail: { $0.reason })
                 } else {
                     TopItemsCard(
                         title: "Largest files",

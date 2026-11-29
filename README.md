@@ -17,7 +17,7 @@
 Prune is a lightweight native SwiftUI app (and companion `prune` CLI) for **macOS 15+** on **Apple Silicon and Intel** Macs (one universal app). Signed with a Developer ID and notarized by Apple. No account, no subscription, no telemetry (the only network request is the update check) — an honest, MIT-licensed open-source alternative to CleanMyMac, DaisyDisk, and AppCleaner.
 
 - **Localized in English, Russian, and Ukrainian** (follows your Mac's language or switches inside Settings).
-- **Safe by default:** files move to the macOS Trash with full **History** logging and Finder-based restore. Prune only touches your home folder, whole apps in `/Applications` and files on external disks; everything else is refused.
+- **Safe by default:** files move to the macOS Trash with full **History** logging; put things back from History in one click. Prune only touches your home folder, whole apps in `/Applications` and files on external disks; everything else is refused.
 
 ## Space (Interactive Disk Map)
 
@@ -38,7 +38,9 @@ A treemap of your whole home folder and `/Applications`. Click any block to go d
 | App caches | `~/Library/Caches` (Apple's own caches are skipped) |
 | Logs | `~/Library/Logs` |
 | Downloads | Installers (`.dmg`, `.pkg`, `.mpkg`, `.zip`, `.xip`, `.iso`, `.app`) of any age and files untouched for 90+ days |
-| Messenger caches | Media and animation caches of Telegram from the Mac App Store (`Group Containers`); they download again, chats are not touched |
+| Messenger caches | Re-downloadable caches of Telegram, WhatsApp, Slack, Discord, Microsoft Teams and Zoom (quit the app first); chats, logins and saved files are never touched |
+| Messages attachments | Size of `~/Library/Messages/Attachments`, report only: removing them removes them from chats, so Prune never does |
+| macOS installers | `Install macOS *.app` in `/Applications`; pre-selected only when older than the macOS you run |
 | Mail attachments | Attachments Apple Mail saved when opened (re-downloaded automatically if needed) |
 | iOS backups | Local iPhone and iPad backups in `MobileSync/Backup` |
 | System Data | Time Machine local snapshots (`tmutil`), Group Container &amp; Container caches, leftover uninstalled-app containers, idle Chromium `.code_sign_clone` temp folders, and report-only visibility for VM disks and system logs |
@@ -46,6 +48,10 @@ A treemap of your whole home folder and `/Applications`. Click any block to go d
 **Stale projects.** Prune reads each project's last Git commit. Projects untouched for 90 days (adjustable in Settings: 30 days to 1 year) are marked stale and their dependencies are pre-selected.
 
 **Safe by default.** Files go to the Trash, so you can put them back. Two exceptions are clearly marked in the app: Docker items are removed with the `docker` CLI and Time Machine snapshots with `tmutil`, and those can't be restored.
+
+**Why it is listed.** Every item says why Prune found it: last commit 4 months ago, a cache the app rebuilds, an installer untouched for 120 days.
+
+**Never clean.** Right-click any item, folder, project or app and choose **Never Clean This**, or add folders in **Settings → Scanning**. Excluded things are skipped by scans and refused by every removal, in the app and the CLI.
 
 Developer categories can be hidden in Settings or during the welcome tour ("Clean my Mac" vs "I write code").
 
@@ -105,6 +111,12 @@ Read detailed guides for everyday Mac users and developers on [prune.gh0styx.com
 - **Quick tools:** Keep awake (with a 15 min – 5 h timer; a cup shows next to the icon while it is on), keyboard cleaning (locks the keys while you wipe them, unlocks with Done or after 90 s), free inactive memory, empty the Trash (asks first) and eject all external disks.
 - **Settings → Menu bar** has a switch for every ring, card and tool, with a live preview of the panel.
 
+## Cleanup rules
+
+Set a cleanup once in **Settings → Rules** (or click **Save as rule** after cleaning): pick categories, weekly or monthly, and optionally the smallest amount worth a notification. When a rule is due, Prune checks those categories while it is open and tells you what you can free. Clicking the notification opens exactly those items, selected for review. Nothing is removed until you confirm.
+
+No rules exist by default. Rules never include large files, iPhone backups, Xcode Archives, System Data or messenger media; they take only stale projects, untouched installers (not zips) and Docker images and build cache. Hidden folders stay hidden.
+
 ## Install
 
 1. Download `Prune-x.y.z.dmg` from [Releases](../../releases).
@@ -146,7 +158,6 @@ The app icon is drawn in code (`Sources/Prune/IconArt.swift`). The build script 
 
 ## Roadmap
 
-- Cleanup rules: set them once, and Prune suggests the same cleanup every month
 - Disk history: compare snapshots over time to see what grew
 - Shortcuts: run a scan or cleanup from Spotlight or Shortcuts
 - Homebrew cask for the app (the CLI is already on Homebrew)

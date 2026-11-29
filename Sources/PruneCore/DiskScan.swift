@@ -132,6 +132,16 @@ final class DiskNode: Identifiable, @unchecked Sendable {
         return (r, 0)
     }
 
+    /// The mapped node for a path, if the map kept one.
+    func node(at path: String) -> DiskNode? {
+        for c in children {
+            guard let cp = c.url?.path else { continue }
+            if cp == path { return c }
+            if path.hasPrefix(cp + "/") { return c.node(at: path) }
+        }
+        return nil
+    }
+
     /// True while this node is still attached to `root` (it wasn't removed with a parent).
     func isAttached(to root: DiskNode) -> Bool {
         var node = self
@@ -176,6 +186,7 @@ private final class LargeFileCollector: @unchecked Sendable {
 struct DiskScanner: Sendable {
     static var largeFileThreshold: Int64 { Int64(Prefs.largeFileMB) * 1_000_000 }
     static let keepThreshold: Int64 = 1_000_000
+    static var largeFileReason: String { trf("Over %lld MB — check before removing", Prefs.largeFileMB) }
 
     let progress: ScanProgress
     let home = FileManager.default.homeDirectoryForCurrentUser
@@ -245,6 +256,7 @@ struct DiskScanner: Sendable {
     }
 
     private func node(for url: URL, insidePackage: Bool, collector: LargeFileCollector) -> DiskNode? {
+        if IgnoreList.contains(url) { return nil }
         guard let v = try? url.resourceValues(forKeys: Self.keys), v.isSymbolicLink != true else { return nil }
         let name = url.lastPathComponent
         if v.isDirectory == true {
@@ -261,7 +273,8 @@ struct DiskScanner: Sendable {
                 url: url, category: .largeFiles, name: name,
                 kind: url.pathExtension.isEmpty ? kind.label : "\(kind.label) · \(url.pathExtension.lowercased())",
                 location: Fmt.tilde(url.deletingLastPathComponent().path), size: size, lastActivity: modified,
-                isStale: modified.map { Date().timeIntervalSince($0) > 60 * 60 * 24 * 365 } ?? false))
+                isStale: modified.map { Date().timeIntervalSince($0) > 60 * 60 * 24 * 365 } ?? false,
+                reason: DiskScanner.largeFileReason))
         }
         return DiskNode(name: name, url: url, kind: kind, size: size, fileCount: 1, modified: v.contentModificationDate)
     }
@@ -272,7 +285,6 @@ struct DiskScanner: Sendable {
         children.reserveCapacity(entries.count)
         var files = 0
         for e in entries {
-            if IgnoreList.contains(e) { continue }
             guard let n = node(for: e, insidePackage: insidePackage, collector: collector) else { continue }
             if n.fileCount == 1 && n.children.isEmpty { files += 1 }
             children.append(n)

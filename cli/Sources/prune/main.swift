@@ -248,7 +248,10 @@ enum Menu {
         }
         say("")
         _ = dispatch(o)
-        if entry.destructive, confirm("\n  Move these to the Trash now?") {
+        // Uninstall in the menu only lists apps; removing one needs its name on the command line.
+        guard entry.destructive, entry.command != "uninstall" else { return }
+        let question = entry.command == "optimize" ? "\n  Run these maintenance tasks now?" : "\n  Move these to the Trash now?"
+        if confirm(question) {
             o.yes = true
             _ = dispatch(o)
         }

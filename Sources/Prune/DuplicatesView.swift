@@ -84,6 +84,7 @@ struct DuplicatesView: View {
         .onChange(of: store.isCleaning) { old, new in
             if old && !new { dropRemoved() }
         }
+        .onChange(of: store.ignored) { dropRemoved() }
     }
 
     // MARK: States
@@ -230,6 +231,7 @@ struct DuplicatesView: View {
                 }
                 Spacer(minLength: 12)
                 Badge(text: on ? tr("Move to Trash") : tr("Keep"), color: on ? Theme.red : Theme.green)
+                    .help(g.reason(trashing: on))
                 if tab == .photos {
                     Text(Fmt.bytes(f.size)).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
                 }
@@ -246,6 +248,8 @@ struct DuplicatesView: View {
             Divider()
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([f.url]) }
             Button("Open") { NSWorkspace.shared.open(f.url) }
+            Divider()
+            Button("Never Clean This") { store.exclude([f.url]) }
         }
     }
 
@@ -317,7 +321,7 @@ struct DuplicatesView: View {
         }
     }
 
-    /// After cleaning, forget files that are gone and groups that no longer have a pair.
+    /// After cleaning or excluding, forget files that are gone or excluded and groups that no longer have a pair.
     private func dropRemoved() {
         for t in [Tab.identical, .photos] {
             guard let s = states[t], s.phase == .done else { continue }
@@ -325,7 +329,7 @@ struct DuplicatesView: View {
             let identical = t == .identical
             var groups: [DuplicateGroup] = []
             for g in s.groups {
-                let left = g.files.filter { fm.fileExists(atPath: $0.url.path) }
+                let left = g.files.filter { fm.fileExists(atPath: $0.url.path) && !IgnoreList.protects($0.url) }
                 if left.count > 1 { groups.append(DuplicateGroup(id: g.id, files: left, identical: identical)) }
             }
             let alive = Set(groups.flatMap { $0.files.map(\.url) })

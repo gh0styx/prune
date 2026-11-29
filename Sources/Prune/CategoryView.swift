@@ -15,7 +15,7 @@ struct CategoryView: View {
         if !query.isEmpty {
             all = all.filter {
                 $0.name.localizedCaseInsensitiveContains(query) || $0.location.localizedCaseInsensitiveContains(query)
-                    || $0.kind.localizedCaseInsensitiveContains(query)
+                    || $0.kind.localizedCaseInsensitiveContains(query) || $0.reason.localizedCaseInsensitiveContains(query)
             }
         }
         let sorted: [CleanItem] = switch sortKey {
@@ -48,8 +48,10 @@ struct CategoryView: View {
     var body: some View {
         let items = store.items(category)
         let selected = store.selected(in: category)
-        let removable = items.filter { !$0.reportOnly }
-        let allState: Bool? = selected.isEmpty ? false : selected.count == removable.count ? true : nil
+        // Select all covers only what it would tick: check-first items are ticked one by one.
+        let removable = items.filter { !$0.reportOnly && !$0.checkFirst }
+        let selectedRemovable = selected.filter { !$0.checkFirst }
+        let allState: Bool? = selectedRemovable.isEmpty ? false : selectedRemovable.count == removable.count ? true : nil
 
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: category.title, subtitle: category.blurb) {
@@ -65,7 +67,7 @@ struct CategoryView: View {
                     }
                 }
                 if items.contains(where: \.isStale) {
-                    Button(category == .largeFiles ? "Select old" : "Select stale") { store.selectStale(category) }
+                    Button(category == .largeFiles || category == .macosInstallers ? "Select old" : "Select stale") { store.selectStale(category) }
                         .buttonStyle(.secondary)
                 }
                 CleanButton(items: selected)
@@ -135,6 +137,10 @@ struct CategoryView: View {
                     PhotosTrashCard()
                     Hairline()
                 }
+                if category == .messageAttachments {
+                    MessagesAttachmentsCard()
+                    Hairline()
+                }
                 if category == .messengerCaches {
                     MessengerCacheCard()
                     Hairline()
@@ -201,7 +207,7 @@ struct ItemRow: View {
         HoverRow {
             HStack(spacing: 12) {
                 if item.reportOnly {
-                    // Shown for its size only: no checkbox, the location line says where to remove it.
+                    // Shown for its size only: no checkbox, the reason line says where to remove it.
                     Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: {
                         Image(systemName: "info.circle")
                             .font(.system(size: 13))
@@ -223,17 +229,29 @@ struct ItemRow: View {
                             .font(Theme.mono(11))
                             .foregroundStyle(Theme.faint)
                             .lineLimit(1)
-                        if item.isStale { Badge(text: item.category == .largeFiles ? "Old" : "Stale", color: Theme.amber) }
+                        if item.isStale { Badge(text: item.category == .largeFiles || item.category == .macosInstallers ? "Old" : "Stale", color: Theme.amber) }
                         if let reason = store.failedReasons[item.id] {
                             Badge(text: "Not removed", color: Theme.red)
                                 .help(reason)
                         }
                     }
-                    Text(item.location)
-                        .font(Theme.mono(11))
-                        .foregroundStyle(Theme.faint)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    // Why it is listed, then where it is. The reason wins when the window is narrow.
+                    HStack(spacing: 5) {
+                        if !item.reason.isEmpty {
+                            Text(verbatim: item.reason)
+                                .font(Theme.sans(11.5))
+                                .foregroundStyle(Theme.muted)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                            Text(verbatim: "·").font(Theme.mono(11)).foregroundStyle(Theme.faint)
+                        }
+                        Text(item.location)
+                            .font(Theme.mono(11))
+                            .foregroundStyle(Theme.faint)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .help(item.reason.isEmpty ? item.location : item.reason + "\n" + item.location)
                 }
                 Spacer(minLength: 12)
                 Text(Fmt.relative(item.lastActivity))
@@ -256,14 +274,28 @@ struct ItemRow: View {
             .padding(.horizontal, 16)
             .frame(height: 56)
         }
-        .contextMenu {
+        .contextMenu { ItemMenu(item: item) }
+    }
+}
+
+/// Right-click menu of a scanned item, shared by the category lists and the overview cards.
+struct ItemMenu: View {
+    @Environment(Store.self) private var store
+    let item: CleanItem
+
+    var body: some View {
+        if item.url.isFileURL && FileManager.default.fileExists(atPath: item.url.path) {
             Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(item.url.path, forType: .string)
             }
             Divider()
-            Button("Never Show This") { store.ignore(item) }
+        }
+        // Report-only rows are never cleaned anyway, so excluding one only hides it.
+        Button(item.reportOnly ? "Never Show This" : "Never Clean This") { store.exclude([item.url]) }
+        if let project = item.projectFolder {
+            Button("Never Clean This Project") { store.exclude([project]) }
         }
     }
 }
@@ -360,18 +392,49 @@ private struct EmptyState: View {
     }
 }
 
-/// Photos' "Recently Deleted" keeps photos for 30 days and only Photos can empty it.
+/// Messengers keep regenerable caches; databases, local storage and downloaded files stay untouched.
 private struct MessengerCacheCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             IconTile(symbol: "exclamationmark.triangle", color: Theme.amber, size: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Media will download again")
+                Text("Caches will download again")
                     .font(Theme.sans(13, .semibold)).foregroundStyle(Theme.text)
-                Text("Photos, videos and files come back from the server when you open a chat. Quit Telegram before cleaning. Media from secret chats can't be restored. Messages and your account are not touched.")
+                Text("Media and web caches come back from the server when you open the app. Quit each app before cleaning. Telegram secret-chat media can't be restored. Messages, databases and logins are not touched.")
                     .font(Theme.sans(12)).foregroundStyle(Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+private struct MessagesAttachmentsCard: View {
+    private var attachmentsURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Messages/Attachments")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            IconTile(symbol: "exclamationmark.triangle", color: Theme.amber, size: 32)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Shown for information only")
+                    .font(Theme.sans(13, .semibold)).foregroundStyle(Theme.text)
+                Text("Removing files here deletes them from your Messages chats. Prune only shows their size; open in Finder to review.")
+                    .font(Theme.sans(12)).foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Button("Open in Finder") {
+                let url = attachmentsURL
+                if FileManager.default.fileExists(atPath: url.path) {
+                    NSWorkspace.shared.open(url)
+                } else {
+                    NSWorkspace.shared.activateFileViewerSelecting([url.deletingLastPathComponent()])
+                }
+            }
+            .buttonStyle(.secondary)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

@@ -86,15 +86,18 @@ struct ScanningSettings: View {
             }
         }
 
-        if !store.ignored.isEmpty {
-            SettingsGroup(title: "Hidden from scans") {
-                ForEach(store.ignored, id: \.self) { path in
-                    SettingRow(title: Fmt.tilde(path)) {
-                        Button("Show again") { store.unignore(path) }.buttonStyle(.ghost)
-                    }
+        SettingsGroup(title: "Never clean") {
+            ForEach(store.ignored, id: \.self) { entry in
+                SettingRow(title: IgnoreList.title(for: entry)) {
+                    Button("Show again") { store.unignore(entry) }.buttonStyle(.ghost)
                 }
             }
+            SettingRow(title: store.ignored.isEmpty ? "Nothing is excluded" : "Exclude a folder",
+                       detail: "Prune and the prune command skip excluded items and never remove them, or a folder that holds them. Add a folder here, or right-click an item and choose Never Clean This.") {
+                Button("Add folder…") { pickExclusion() }.buttonStyle(.secondary)
+            }
         }
+        .onAppear { store.refreshExclusions() }
         SettingsGroup(title: "Project folders") {
             SettingRow(title: "Look in common folders",
                        detail: "~/" + Scanner.defaultRootNames.joined(separator: ", ~/")) {
@@ -126,6 +129,18 @@ struct ScanningSettings: View {
             }
             .buttonStyle(.primary)
         }
+    }
+
+    private func pickExclusion() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        panel.showsHiddenFiles = true
+        panel.prompt = tr("Exclude")
+        panel.message = tr("Choose folders Prune should never touch.")
+        guard panel.runModal() == .OK else { return }
+        store.exclude(panel.urls)
     }
 
     private func pickFolder() {

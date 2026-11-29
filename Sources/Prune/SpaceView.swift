@@ -31,13 +31,13 @@ struct SpaceView: View {
                     .padding(.bottom, 12)
 
                 TreemapView(node: focus)
-                    .id(focus.id)
+                    .id([focus.id.hashValue, store.treeVersion])
                     .frame(height: 300)
                     .padding(.horizontal, 32)
                     .padding(.bottom, 14)
 
                 NodeList(node: focus)
-                    .id(focus.id)
+                    .id([focus.id.hashValue, store.treeVersion])
                     .padding(.horizontal, 32)
                     .padding(.bottom, 28)
             } else if store.isMappingDisk {
@@ -289,7 +289,17 @@ struct NodeMenu: View {
                 Divider()
                 Button("Move to Trash…") { store.requestClean([item]) }
             }
+            if canExclude(url) {
+                Divider()
+                Button("Never Clean This") { store.exclude([url]) }
+            }
         }
+    }
+
+    /// Not the home folder, Applications or a disk itself: excluding one of those would hide the whole map.
+    private func canExclude(_ url: URL) -> Bool {
+        node.parent != nil && url.path != "/Applications"
+            && url.path != FileManager.default.homeDirectoryForCurrentUser.path
     }
 }
 

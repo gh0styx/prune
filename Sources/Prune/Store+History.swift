@@ -43,7 +43,7 @@ extension Store {
     }
 
     private func showToast(_ text: String) {
-        withAnimation(.snappy) { toastHasActions = false; toast = tr(text) }
+        withAnimation(.snappy) { toastHasActions = false; ruleOffer = nil; toastLink = nil; toast = tr(text) }
         let token = UUID()
         toastToken = token
         Task {
@@ -52,26 +52,59 @@ extension Store {
         }
     }
 
-    // MARK: Ignore list
+    // MARK: Exclusions
 
     func isIgnored(_ item: CleanItem) -> Bool {
-        IgnoreList.contains(item.url)
+        Catalog.isIgnored(item)
     }
 
-    func ignore(_ item: CleanItem) {
-        guard !ignored.contains(item.url.path) else { return }
-        IgnoreList.add(item.url)
+    /// Adds to the never-clean list and takes what it covers off every page.
+    func exclude(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        urls.forEach(IgnoreList.add)
         ignored = IgnoreList.paths
         withAnimation(.snappy) {
-            items[item.category] = items(item.category).filter { $0.id != item.id }
-            selection.remove(item.id)
+            for (category, list) in items {
+                let hidden = Set(list.filter(isIgnored).map(\.id))
+                guard !hidden.isEmpty else { continue }
+                items[category] = list.filter { !hidden.contains($0.id) }
+                selection.subtract(hidden)
+            }
+            apps = apps?.compactMap { app in
+                guard !IgnoreList.protects(app.item.url) else { return nil }
+                return AppInfo(item: app.item, leftovers: app.leftovers.filter { !IgnoreList.protects($0.url) },
+                               bundleID: app.bundleID, version: app.version, lastUsed: app.lastUsed)
+            }
+            for url in urls where url.isFileURL {
+                let path = url.standardizedFileURL.path
+                if let node = tree?.node(at: path) { removeFromTree([path: node.size]) }
+            }
         }
-        showToast("Hidden. Undo in Settings › Scanning")
+        showToast("Excluded. Undo in Settings › Scanning")
     }
 
     func unignore(_ path: String) {
         IgnoreList.remove(path)
         ignored = IgnoreList.paths
+        if apps != nil { loadApps() }
     }
 
+    /// Picks up changes the prune command made to the shared list.
+    func refreshExclusions() {
+        IgnoreList.reload()
+        ignored = IgnoreList.paths
+    }
+
+    // MARK: Disk map
+
+    /// Takes paths (path → bytes) off the disk map after they were removed or excluded.
+    func removeFromTree(_ paths: [String: Int64]) {
+        guard let tree, !paths.isEmpty else { return }
+        tree.remove(deleted: paths)
+        // If the folder on screen was removed, step back to the nearest folder that's still there.
+        var focus = spaceFocus
+        while let f = focus, !f.isAttached(to: tree) { focus = f.parent }
+        spaceFocus = focus ?? tree
+        treeVersion += 1
+    }
 }

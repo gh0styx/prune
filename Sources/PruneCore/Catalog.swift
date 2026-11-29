@@ -14,6 +14,8 @@ enum Catalog {
             ([.downloads], { scanner.scanDownloads() }),
             ([.iosBackups], { scanner.scanIOSBackups() }),
             ([.mailAttachments], { scanner.scanMailAttachments() }),
+            ([.messageAttachments], { scanner.scanMessageAttachments() }),
+            ([.macosInstallers], { scanner.scanMacOSInstallers() }),
             ([.systemData], { SystemData.scan() }),
             ([.packageCaches], { scanner.scanPackageCaches() }),
             ([.appCaches], { scanner.scanAppCaches() }),
@@ -28,8 +30,10 @@ enum Catalog {
             .sorted { $0.size > $1.size }
     }
 
+    /// Excluded by the user. A removable folder that holds an excluded item is left out too, because
+    /// removing it would remove that item. Report-only rows are never removed, so only their own entry counts.
     static func isIgnored(_ item: CleanItem) -> Bool {
-        IgnoreList.contains(item.url)
+        item.reportOnly ? IgnoreList.contains(item.url) : IgnoreList.protects(item.url)
     }
 
     /// Runs the jobs for the given categories (in parallel) and returns the kept items per category.

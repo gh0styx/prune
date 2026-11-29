@@ -25,6 +25,7 @@ struct RootView: View {
                     case .devServers: DevServersView()
                     case .maintenance: MaintenanceView()
                     case .loginItems: LoginItemsView()
+                    case .ruleReview: RuleReviewView()
                     case .category(.apps): AppsView()
                     case .category(.duplicates): DuplicatesView()
                     case .category(.security): SecurityView()
@@ -69,7 +70,13 @@ struct RootView: View {
         .toolbar(removing: .title)
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .frame(minWidth: 980, minHeight: 640)
-        .task { if Prefs.scanOnLaunch && didOnboard && !store.hasScanned { store.scan() } }
+        .task {
+            // Also started here so rules and reminders work with the menu bar icon switched off.
+            if store.openMainWindow == nil { store.openMainWindow = { [openWindow] in openWindow(id: "main"); NSApp.activate() } }
+            store.startBackgroundChecks()
+            // A rule review (opened from its notification) must not be replaced by the launch scan.
+            if Prefs.scanOnLaunch && didOnboard && !store.hasScanned && store.ruleReview == nil { store.scan() }
+        }
         .task {
             // `--args -previewGate YES` presses Scan on launch (for screenshots of the permissions gate).
             if UserDefaults.standard.bool(forKey: "previewGate") { store.scan() }
@@ -96,6 +103,15 @@ struct RootView: View {
                     .transition(.opacity)
             }
         }
+        .overlay {
+            if let rule = store.ruleDraft {
+                ModalHost(onDismiss: { store.ruleDraft = nil }) {
+                    RuleEditor(rule: rule, isNew: true, onSave: { store.saveRule($0) }, onCancel: { store.ruleDraft = nil })
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: store.ruleDraft == nil)
         .animation(.easeOut(duration: 0.2), value: store.gatedAction == nil)
         .animation(.easeOut(duration: 0.2), value: store.confirming == nil)
         .animation(.easeOut(duration: 0.2), value: store.confirmingPurge == nil)
@@ -196,6 +212,10 @@ struct Toast: View {
                 Button("Free space now") { store.requestPurge(entry) }
                     .buttonStyle(PruneButtonStyle(kind: .primary, height: 26))
                 Button("Undo") { store.restore(entry) }
+                    .buttonStyle(PruneButtonStyle(kind: .ghost, height: 26))
+            }
+            if store.ruleOffer != nil {
+                Button("Save as rule") { store.draftRuleFromOffer() }
                     .buttonStyle(PruneButtonStyle(kind: .ghost, height: 26))
             }
             if let link = store.toastLink {

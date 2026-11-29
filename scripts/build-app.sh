@@ -7,8 +7,11 @@ cd "$(dirname "$0")/.."
 # conflicts with the installed Prune), and an orange sphere in the icon. The release build is unchanged.
 TEST_BUILD="${PRUNE_TEST:-0}"
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/Prune"
+# One universal binary (Apple silicon and Intel), like the Xcode Release build.
+SWIFT_ARCHS=(--arch arm64 --arch x86_64)
+swift build -c release "${SWIFT_ARCHS[@]}"
+BIN_DIR="$(swift build -c release "${SWIFT_ARCHS[@]}" --show-bin-path)"
+BIN="$BIN_DIR/Prune"
 
 ICON_DIR=build/icon
 APP=build/Prune.app
@@ -42,7 +45,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Prune"
 # Sparkle (auto-updates) is a dynamic framework; Package.swift adds the @executable_path/../Frameworks rpath.
 mkdir -p "$APP/Contents/Frameworks"
-ditto "$(swift build -c release --show-bin-path)/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
+ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 if [ "$TEST_BUILD" = 1 ]; then
   # The test app has its own identity and no update feed, so it never replaces or updates from the release.

@@ -19,6 +19,13 @@ let package = Package(
             // Sparkle.framework sits next to the binary in .build and in Contents/Frameworks inside the app.
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path",
                                            "-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
+        ),
+        // Safety rules for removal. Runs against a temporary home folder (see SandboxedTestCase).
+        .testTarget(
+            name: "SafetyTests",
+            dependencies: ["Prune"],
+            path: "Tests/SafetyTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
         )
     ]
 )
