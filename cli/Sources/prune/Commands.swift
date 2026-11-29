@@ -36,7 +36,7 @@ enum Commands {
         if !reported.isEmpty {
             say("\n" + Style.bold("Report only") + Style.dim(" (Prune never removes these; the owner does)"))
             for it in reported {
-                say("      " + rightColumn(bytes(it.size), 10) + "  " + it.name + "  " + Style.dim(it.location))
+                say("      " + rightColumn(bytes(it.size), 10) + "  " + it.name + "  " + Style.dim(detail(it)))
             }
         }
         if total == 0 {
@@ -56,9 +56,16 @@ enum Commands {
         for c in CategoryID.allCases where cats.contains(c) {
             let items = found[c] ?? []
             // Without --all only what Prune pre-selects: caches and stale project folders, never Docker volumes.
-            plan += (o.all ? items : items.filter { c.selectedByDefault($0) }).filter { !$0.reportOnly }
+            // Even with --all, never: report-only rows, check-first folders (the user ticks those one by one
+            // in the app), and the Trash row, whose command empties the Trash for good.
+            plan += (o.all ? items : items.filter { c.selectedByDefault($0) })
+                .filter { !$0.reportOnly && !$0.checkFirst && !isTrashRow($0) }
         }
         return execute(plan, o)
+    }
+
+    static func isTrashRow(_ item: CleanItem) -> Bool {
+        item.url.standardizedFileURL.path == FileManager.default.homeDirectoryForCurrentUser.appending(path: ".Trash").standardizedFileURL.path
     }
 
     static func purge(_ o: Options) -> Int32 {
@@ -105,12 +112,18 @@ enum Commands {
         return failed > 0 ? 1 : 0
     }
 
+    /// Where an item is, plus its reason when that is a warning or the only explanation there is.
+    static func detail(_ item: CleanItem) -> String {
+        let explain = item.checkFirst || item.reportOnly || item.command != nil
+        return explain && !item.reason.isEmpty ? item.location + " · " + item.reason : item.location
+    }
+
     static func printPlan(_ plan: [CleanItem]) {
         let limit = 300
         for it in plan.prefix(limit) {
             // Show the kind only when it says something the location does not.
             let kind = it.kind == it.location ? "" : it.kind + "  "
-            say("  " + rightColumn(bytes(it.size), 10) + "  " + column(it.name, 34) + Style.dim(kind + it.location))
+            say("  " + rightColumn(bytes(it.size), 10) + "  " + column(it.name, 34) + Style.dim(kind + detail(it)))
         }
         if plan.count > limit { say(Style.dim("  … and \(plan.count - limit) more")) }
     }

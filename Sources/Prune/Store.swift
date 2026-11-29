@@ -69,6 +69,15 @@ final class Store {
     var scheduledRun = false
     var ignored: [String] = IgnoreList.paths
 
+    // Cleanup rules
+    var rules: [CleanupRule] = CleanupRuleFile.load()
+    var isCheckingRules = false
+    /// The rule being edited in the main window ("Save as rule" after a cleanup).
+    var ruleDraft: CleanupRule?
+    /// Categories of the last cleanup, offered as a new rule on the current toast.
+    var ruleOffer: Set<CategoryID>?
+    var ruleReview: RuleReview?
+
     init() {
         // `open Prune.app --args -route nodeModules` jumps straight to a page (handy for screenshots).
         if let r = UserDefaults.standard.string(forKey: "route") {

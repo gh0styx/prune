@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Build, test, self-test, CLI
+    # macOS 27 with Xcode 27 (arm64).
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Build
+        run: swift build
+
+      - name: Unit tests
+        run: swift test
+
+      # Read-only and exits before any window opens, so it runs headless. It scans the whole disk of the
+      # runner, and it always exits 0, so the verdict lines are checked here.
+      - name: Self-test
+        timeout-minutes: 20
+        run: |
+          swift run Prune --selftest | tee "$RUNNER_TEMP/selftest.log"
+          fail=0
+          expect() {
+            grep -qE "$1" "$RUNNER_TEMP/selftest.log" || { echo "::error::self-test: $2"; fail=1; }
+          }
+          expect '^Tree removal: ok ' 'tree removal is wrong or missing'
+          expect '^Messenger cache safety: ok ' 'messenger cache safety is wrong or missing'
+          expect '^Cleanup rules: ok ' 'cleanup rules are wrong or missing'
+          expect '^Exclusion rules: ok' 'exclusion rules are wrong or missing'
+          expect '^    leftovers refused by Trasher: 0$' 'app leftovers were refused by the trash rules'
+          expect '^Safety: [0-9]+ file items checked, 0 would be refused by Trasher$' 'scanners offered items the trash rules refuse'
+          awk '/^Path rules: / { split($3, n, "/"); ok = (n[1] == n[2] && n[2] > 0) } END { exit !ok }' \
+            "$RUNNER_TEMP/selftest.log" || { echo "::error::self-test: path rules are wrong or missing"; fail=1; }
+          exit $fail
+
+      - name: Build CLI
+        working-directory: cli
+        run: swift build
+
+  universal:
+    name: Universal release build (Xcode)
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DERIVED_DATA: build/DerivedData
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build Release for Apple Silicon and Intel
+        run: |
+          xcodebuild -project Prune.xcodeproj -scheme Prune -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath "$DERIVED_DATA" \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+
+      - name: Check the binary has both architectures
+        run: |
+          binary="$DERIVED_DATA/Build/Products/Release/Prune.app/Contents/MacOS/Prune"
+          archs=$(lipo -archs "$binary")
+          echo "Architectures: $archs"
+          for arch in x86_64 arm64; do
+            [[ " $archs " == *" $arch "* ]] || { echo "::error::Prune is missing $arch (found: $archs)"; exit 1; }
+          done
+
+      # The build above forces both architectures; the archive in scripts/release.sh does not. Check that the
+      # project's own Release settings, which that archive uses, still ask for both.
+      - name: Check the project builds both architectures by itself
+        run: |
+          settings=$(xcodebuild -project Prune.xcodeproj -scheme Prune -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath "$DERIVED_DATA" -showBuildSettings)
+          value() { awk -v key="$1" '$1 == key && $2 == "=" { $1 = $2 = ""; print; exit }' <<<"$settings"; }
+          archs=$(value ARCHS)
+          excluded=$(value EXCLUDED_ARCHS)
+          only_active=$(value ONLY_ACTIVE_ARCH | tr -d ' ')
+          echo "ARCHS:$archs | EXCLUDED_ARCHS:$excluded | ONLY_ACTIVE_ARCH: $only_active"
+          [ "$only_active" = NO ] || { echo "::error::ONLY_ACTIVE_ARCH must be NO for Release"; exit 1; }
+          for arch in x86_64 arm64; do
+            [[ "$archs " == *" $arch "* && "$excluded " != *" $arch "* ]] \
+              || { echo "::error::Release settings do not build $arch"; exit 1; }
+          done

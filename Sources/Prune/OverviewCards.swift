@@ -10,6 +10,9 @@ struct CategoryCard: View {
     var body: some View {
         let items = store.items(category)
         let selected = store.selected(in: category).count
+        let size = store.size(category)
+        let infoSize = store.reportOnlySize(category)
+        let displaySize = size > 0 ? size : infoSize
         Button {
             store.route = .category(category)
         } label: {
@@ -32,11 +35,11 @@ struct CategoryCard: View {
                 Text(tr(category.blurb))
                     .font(Theme.sans(12))
                     .foregroundStyle(Theme.muted)
-                    .lineLimit(3, reservesSpace: true)
+                    .lineLimit(4, reservesSpace: true)
                     .multilineTextAlignment(.leading)
                     .padding(.top, 4)
                 HStack(alignment: .firstTextBaseline) {
-                    SizeText(bytes: store.size(category), size: 20, weight: .semibold)
+                    SizeText(bytes: displaySize, size: 20, weight: .semibold)
                     Spacer()
                     if category == .docker && store.dockerStatus == .notRunning {
                         Text("not running").font(Theme.mono(11)).foregroundStyle(Theme.faint)
@@ -44,6 +47,8 @@ struct CategoryCard: View {
                         Text("not installed").font(Theme.mono(11)).foregroundStyle(Theme.faint)
                     } else if selected > 0 {
                         Badge(text: trf("%lld selected", selected), color: category.color)
+                    } else if size == 0 && infoSize > 0 {
+                        Badge(text: "Info only", color: Theme.muted)
                     } else {
                         Text(plural(items.count, .item)).font(Theme.mono(11)).foregroundStyle(Theme.faint)
                     }
@@ -142,6 +147,8 @@ struct TopItemsCard: View {
                         .frame(height: 54)
                     }
                     .onTapGesture { if selectable { store.toggle(item) } else { store.route = route } }
+                    .contextMenu { ItemMenu(item: item) }
+                    .help(item.reason)
                 }
             }
         }

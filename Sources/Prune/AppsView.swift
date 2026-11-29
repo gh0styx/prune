@@ -131,6 +131,8 @@ private struct AppRow: View {
             .contextMenu {
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([app.item.url]) }
                 Button("Uninstall…") { store.uninstall(app) }
+                Divider()
+                Button("Never Clean This") { store.exclude([app.item.url]) }
             }
 
             if expanded {
@@ -146,6 +148,13 @@ private struct AppRow: View {
                         .padding(.leading, 60)
                         .padding(.trailing, 16)
                         .frame(height: 26)
+                        .contentShape(Rectangle())
+                        .help(l.reason)
+                        .contextMenu {
+                            Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([l.url]) }
+                            Divider()
+                            Button("Never Clean This") { store.exclude([l.url]) }
+                        }
                     }
                 }
                 .padding(.bottom, 8)

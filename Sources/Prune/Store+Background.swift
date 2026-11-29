@@ -9,6 +9,10 @@ extension Store {
         checksStarted = true
         Notifier.shared.setup()
         Notifier.shared.onOpen = { [weak self] in self?.openMainWindow?() }
+        Notifier.shared.onRule = { [weak self] id in
+            self?.openMainWindow?()
+            self?.openRuleReview(id)
+        }
         Task {
             while true {
                 try? await Task.sleep(for: .seconds(60))
@@ -32,6 +36,14 @@ extension Store {
             }
         }
 
+        runScheduledScanIfDue()
+        // After the scheduled scan: while one runs, rules wait for the next tick.
+        checkDueRules()
+    }
+
+    private func runScheduledScanIfDue() {
+        let defaults = UserDefaults.standard
+
         // Scheduled scan, counted from the user's last manual scan (never before the first one).
         let interval: TimeInterval? = switch Prefs.schedule {
         case "daily": 86_400
@@ -39,7 +51,9 @@ extension Store {
         default: nil
         }
         if let interval, let last = defaults.object(forKey: Prefs.Key.lastScheduledScan) as? Date,
-           Date().timeIntervalSince(last) > interval, !isScanning, !isCleaning {
+           Date().timeIntervalSince(last) > interval, !isScanning, !isCleaning,
+           // Don't replace a rule's suggestion while the user is looking through it.
+           route != .ruleReview || ruleReviewItems.isEmpty {
             Prefs.set(Date(), Prefs.Key.lastScheduledScan)
             scan(scheduled: true)
         }

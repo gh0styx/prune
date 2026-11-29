@@ -156,8 +156,10 @@ struct Sidebar: View {
     }
 
     private func categoryRow(_ c: CategoryID) -> some View {
-        SidebarRow(symbol: c.symbol, title: c.title,
-                   trailing: store.items[c] == nil ? nil : Fmt.bytes(store.size(c)),
+        let size = store.size(c)
+        let bytes = size > 0 ? size : store.reportOnlySize(c)
+        return SidebarRow(symbol: c.symbol, title: c.title,
+                   trailing: store.items[c] == nil ? nil : Fmt.bytes(bytes),
                    loading: store.pending.contains(c),
                    selected: store.route == .category(c), ns: ns) {
             store.route = .category(c)

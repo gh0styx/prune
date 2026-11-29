@@ -27,12 +27,21 @@ struct DuplicateGroup: Identifiable, Sendable {
     let size: Int64
     /// What removing everything but one file frees.
     let wasted: Int64
+    let identical: Bool
+
+    /// Why a copy is marked for the Trash, or why it stays.
+    func reason(trashing: Bool) -> String {
+        guard trashing else { return tr("Kept — this copy stays where it is") }
+        return identical ? tr("Same contents as a copy you keep")
+                         : tr("Almost the same shot as a photo you keep")
+    }
 
     /// `identical`: all files have the same size, so wasted = size × (count − 1).
     /// Otherwise (similar photos) the largest file is kept in the sum.
     init(id: UUID = UUID(), files: [DuplicateFile], identical: Bool) {
         self.id = id
         self.files = files
+        self.identical = identical
         let largest = files.map(\.size).max() ?? 0
         self.size = largest
         if identical {
@@ -149,6 +158,7 @@ enum DuplicateFinder {
                         }
                         return
                     }
+                    if IgnoreList.contains(url) { return }
                     guard v.isRegularFile == true, let size = v.fileSize.map(Int64.init) else { return }
                     guard accept(url, size) else { return }
                     // Hard links and APFS clones share one identifier: count them once.

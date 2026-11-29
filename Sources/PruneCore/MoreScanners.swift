@@ -27,9 +27,21 @@ extension Scanner {
                 url: url, category: .downloads, name: url.lastPathComponent,
                 kind: installer ? tr("Installer") + " · \(ext)" : (ext.isEmpty ? tr("Folder") : ext.uppercased()),
                 location: "~/Downloads", size: m.unique, lastActivity: last,
-                isStale: age > Self.downloadsStaleAfter, shared: m.shared))
+                isStale: age > Self.downloadsStaleAfter, shared: m.shared,
+                reason: Self.downloadReason(ext: ext, age: age)))
         }
         return items
+    }
+
+    /// Prune can't tell whether an installer was used, so the line only says what to check.
+    private static func downloadReason(ext: String, age: TimeInterval) -> String {
+        let installer = installerExtensions.contains(ext)
+        if age > downloadsStaleAfter {
+            let days = Int(age / (60 * 60 * 24))
+            return installer ? trf("Installer, untouched for %lld days", days) : trf("Untouched for %lld days", days)
+        }
+        return ext == "zip" ? tr("Archive — check you have unpacked it")
+                            : tr("Installer — not needed once the app is installed")
     }
 
     /// Local iPhone / iPad backups. Needs Full Disk Access; empty without it.
@@ -48,7 +60,9 @@ extension Scanner {
                              kind: product.isEmpty ? tr("Backup") : tr("Backup") + " · \(product)",
                              location: "~/Library/Application Support/MobileSync/Backup", size: m.unique,
                              lastActivity: date,
-                             isStale: date.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false)
+                             isStale: date.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false,
+                             reason: date.map { trf("Backed up %@ — check you have a newer one", Fmt.relative($0)) }
+                                 ?? tr("Device backup — check you have a newer one"))
         }
     }
 
@@ -69,7 +83,8 @@ extension Scanner {
                 let m = Sizer.measure(url)
                 items.append(CleanItem(url: url, category: .xcode, name: d["name"] as? String ?? udid,
                                        kind: tr("Unavailable simulator") + " · \(os)", location: Fmt.tilde(devices.path),
-                                       size: m.unique, lastActivity: nil, isStale: true, shared: m.shared))
+                                       size: m.unique, lastActivity: nil, isStale: true, shared: m.shared,
+                                       reason: tr("Unavailable simulator — its system version is gone")))
             }
         }
         return items
@@ -113,7 +128,8 @@ extension Scanner {
         var apps: [AppInfo] = []
         for root in roots {
             let children = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-            for url in children where url.pathExtension == "app" {
+            // Excluded apps are not offered for uninstall.
+            for url in children where url.pathExtension == "app" && !IgnoreList.protects(url) {
                 guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier,
                       !id.hasPrefix("com.apple."), id != ownID else { continue }
                 let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
@@ -122,7 +138,8 @@ extension Scanner {
                 let size = Sizer.allocated(url)
                 let app = CleanItem(url: url, category: .apps, name: name, kind: version.isEmpty ? tr("App") : "v\(version)",
                                     location: Fmt.tilde(root.path), size: size, lastActivity: lastUsed,
-                                    isStale: lastUsed.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false)
+                                    isStale: lastUsed.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false,
+                                    reason: lastUsed.map { trf("Opened %@", Fmt.relative($0)) } ?? tr("No record of it being opened"))
                 apps.append(AppInfo(item: app, leftovers: leftovers(bundleID: id, name: name),
                                     bundleID: id, version: version, lastUsed: lastUsed))
             }
@@ -138,10 +155,12 @@ extension Scanner {
             let names = place.byID.map { String(format: $0, bundleID) } + place.byName.map { String(format: $0, name) }
             for entry in names {
                 let url = library.appending(path: place.dir).appending(path: entry)
-                guard seen.insert(url.path).inserted, FileManager.default.fileExists(atPath: url.path) else { continue }
+                guard seen.insert(url.path).inserted, FileManager.default.fileExists(atPath: url.path),
+                      !IgnoreList.protects(url) else { continue }
                 var item = CleanItem(url: url, category: .apps, name: entry, kind: place.dir,
                                      location: "~/Library/\(place.dir)", size: Sizer.allocated(url),
-                                     lastActivity: nil, isStale: false)
+                                     lastActivity: nil, isStale: false,
+                                     reason: tr("This app's data — removed only when you uninstall it"))
                 item.isLeftover = true
                 items.append(item)
             }
@@ -187,9 +206,126 @@ extension Scanner {
                 items.append(CleanItem(url: url, category: .mailAttachments, name: inner ?? url.lastPathComponent,
                                        kind: tr("Attachment"), location: Fmt.tilde(root.path), size: m.unique,
                                        lastActivity: modified,
-                                       isStale: modified.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false))
+                                       isStale: modified.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false,
+                                       reason: tr("Saved copy — Mail downloads it again if needed")))
             }
         }
         return items
+    }
+
+    /// Attachments inside ~/Library/Messages/Attachments. Needs Full Disk Access; empty without it.
+    /// Report-only: deleting files here removes them from Messages chats, so Prune never trashes them.
+    func scanMessageAttachments() -> [CleanItem] {
+        let root = home.appending(path: "Library/Messages/Attachments")
+        guard FileManager.default.fileExists(atPath: root.path), !IgnoreList.contains(root) else { return [] }
+        progress?.tick(1, root.path)
+        let m = Sizer.measure(root)
+        let total = m.unique + m.shared
+        guard total > 0 else { return [] }
+        let modified = (try? root.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        return [CleanItem(
+            url: root,
+            category: .messageAttachments,
+            name: tr("Messages attachments"),
+            kind: tr("Report only"),
+            location: "~/Library/Messages/Attachments · " + tr("Removing files here removes them from your chats."),
+            size: total,
+            lastActivity: modified,
+            isStale: false,
+            reportOnly: true)]
+    }
+
+    /// "Install macOS *.app" bundles in /Applications. Pre-selected only when older than the running macOS.
+    func scanMacOSInstallers() -> [CleanItem] {
+        let applications = URL(fileURLWithPath: "/Applications")
+        let children = (try? FileManager.default.contentsOfDirectory(
+            at: applications, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let running = ProcessInfo.processInfo.operatingSystemVersion
+        var items: [CleanItem] = []
+        for url in children {
+            let fileName = url.lastPathComponent
+            guard fileName.hasPrefix("Install macOS "), url.pathExtension == "app", !IgnoreList.contains(url) else { continue }
+            progress?.tick(1, url.path)
+            let m = Sizer.measure(url)
+            guard m.unique + m.shared > 0 else { continue }
+            let version = Self.macOSInstallerVersion(at: url)
+            let isOlder = version.map { v in
+                if v.exact {
+                    return (v.major, v.minor, v.patch) < (running.majorVersion, running.minorVersion, running.patchVersion)
+                }
+                return v.major < running.majorVersion
+            } ?? false
+            let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+            let kind: String = if let v = version {
+                isOlder ? trf("macOS %@ · older", v.display) : trf("macOS %@", v.display)
+            } else {
+                tr("Installer")
+            }
+            let note = isOlder
+                ? tr("Older than the macOS you run. Apple offers it again for download.")
+                : tr("Apple offers it again for download.")
+            let lastUsed = NSMetadataItem(url: url)?.value(forAttribute: "kMDItemLastUsedDate") as? Date
+                ?? (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            items.append(CleanItem(
+                url: url,
+                category: .macosInstallers,
+                name: name,
+                kind: kind,
+                location: "/Applications · \(note)",
+                size: m.unique,
+                lastActivity: lastUsed,
+                isStale: isOlder,
+                shared: m.shared))
+        }
+        return items
+    }
+
+    /// Best-effort macOS version an `Install macOS *.app` installs.
+    /// Legacy installers expose `Contents/SharedSupport/InstallInfo.plist`; modern installers encode the
+    /// InstallAssistant major version in `CFBundleShortVersionString` (16 -> 11 Big Sur, …, 20 -> 15 Sequoia, 21 -> 26 Tahoe).
+    static func macOSInstallerVersion(at appURL: URL) -> (major: Int, minor: Int, patch: Int, display: String, exact: Bool)? {
+        let installInfoURL = appURL.appending(path: "Contents/SharedSupport/InstallInfo.plist")
+        if let dict = NSDictionary(contentsOf: installInfoURL),
+           let sysInfo = dict["System Image Info"] as? [String: Any],
+           let raw = sysInfo["version"] as? String {
+            let parts = raw.split(separator: ".").compactMap { Int($0) }
+            if !parts.isEmpty {
+                let maj = parts[0]
+                let min = parts.count > 1 ? parts[1] : 0
+                let pat = parts.count > 2 ? parts[2] : 0
+                return (maj, min, pat, raw, true)
+            }
+        }
+        if let short = Bundle(url: appURL)?.infoDictionary?["CFBundleShortVersionString"] as? String,
+           let assistantMajor = short.split(separator: ".").first.flatMap({ Int($0) }) {
+            let mappedMajor: Int? = switch assistantMajor {
+            case 15: 10
+            case 16...20: assistantMajor - 5
+            case 21...: assistantMajor + 5
+            default: nil
+            }
+            if let mappedMajor {
+                let display = mappedMajor == 10 ? "10.15" : "\(mappedMajor)"
+                let minor = mappedMajor == 10 ? 15 : 0
+                return (mappedMajor, minor, 0, display, false)
+            }
+        }
+        let lower = appURL.lastPathComponent.lowercased()
+        let namedVersions: [(needle: String, major: Int, minor: Int, display: String)] = [
+            ("high sierra", 10, 13, "10.13"),
+            ("sierra", 10, 12, "10.12"),
+            ("mojave", 10, 14, "10.14"),
+            ("catalina", 10, 15, "10.15"),
+            ("big sur", 11, 0, "11"),
+            ("monterey", 12, 0, "12"),
+            ("ventura", 13, 0, "13"),
+            ("sonoma", 14, 0, "14"),
+            ("sequoia", 15, 0, "15"),
+            ("tahoe", 26, 0, "26"),
+        ]
+        if let hit = namedVersions.first(where: { lower.contains($0.needle) }) {
+            return (hit.major, hit.minor, 0, hit.display, false)
+        }
+        return nil
     }
 }

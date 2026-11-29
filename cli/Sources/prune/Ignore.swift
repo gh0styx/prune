@@ -5,7 +5,7 @@ enum IgnoreCommand {
     static func run(_ o: Options) -> Int32 {
         switch o.names.first?.lowercased() {
         case nil, "list":
-            say(Style.bold("Ignored folders") + Style.dim("  (add: prune ignore add <path>)"))
+            say(Style.bold("Never cleaned") + Style.dim("  (add: prune ignore add <path>)"))
             if IgnoreList.paths.isEmpty { say("  None.") }
             for path in IgnoreList.paths { say("  " + Fmt.tilde(path)) }
             return 0
@@ -19,7 +19,9 @@ enum IgnoreCommand {
         case "remove":
             let raw = o.names.dropFirst().joined(separator: " ")
             guard !raw.isEmpty else { fail("name a folder, e.g. prune ignore remove ~/Projects/keep") }
-            let path = URL(fileURLWithPath: NSString(string: raw).expandingTildeInPath).standardizedFileURL.path
+            // Entries that are not files (docker://…, snapshot://…) are matched as written.
+            let path = raw.contains("://") ? raw
+                : URL(fileURLWithPath: NSString(string: raw).expandingTildeInPath).standardizedFileURL.path
             guard IgnoreList.paths.contains(path) else { fail("\(Fmt.tilde(path)) is not in the ignore list") }
             IgnoreList.remove(path)
             say("No longer ignored: " + Fmt.tilde(path))

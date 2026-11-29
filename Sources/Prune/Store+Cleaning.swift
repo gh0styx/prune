@@ -44,16 +44,10 @@ extension Store {
                 for item in list where result.trashed.contains(item.id) && item.command == nil {
                     deleted[item.url.resolvingSymlinksInPath().path] = item.size + item.shared
                 }
-                if let tree, !deleted.isEmpty {
-                    tree.remove(deleted: deleted)
-                    // If the folder on screen was removed, step back to the nearest folder that's still there.
-                    var focus = spaceFocus
-                    while let f = focus, !f.isAttached(to: tree) { focus = f.parent }
-                    spaceFocus = focus ?? tree
-                    treeVersion += 1
-                }
+                removeFromTree(deleted)
                 isCleaning = false
                 disk = .current()
+                updateRules(cleaned: list.filter { result.trashed.contains($0.id) })
                 let failed = list.count - result.trashed.count
                 toastHasActions = !result.entry.inTrash.isEmpty
                 toast = trf("%@ moved to Trash", Fmt.bytes(result.freed)) + (failed > 0 ? " · " + trf("%lld skipped", failed) : "")
@@ -77,7 +71,8 @@ extension Store {
             }
             let token = UUID()
             toastToken = token
-            try? await Task.sleep(for: .seconds(3.5))
+            // Longer when there is a rule to offer, so there is time to read it and click.
+            try? await Task.sleep(for: .seconds(ruleOffer == nil ? 3.5 : 8))
             if toastToken == token { withAnimation(.easeOut) { toast = nil } }
         }
     }

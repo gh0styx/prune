@@ -31,6 +31,8 @@ struct PruneApp: App {
     init() {
         // Start Sparkle at launch so scheduled update checks run from the first session.
         _ = AppUpdater.shared
+        // The delegate must be in place during launch to receive the click that started Prune.
+        Notifier.shared.setup()
     }
     @AppStorage(Prefs.Key.appearance) private var appearance = "dark"
     @AppStorage(Prefs.Key.showMenuBar) private var showMenuBar = true

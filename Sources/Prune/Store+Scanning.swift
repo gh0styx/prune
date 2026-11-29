@@ -18,6 +18,7 @@ extension Store {
         switch action {
         case .scan: scan()
         case .map: mapDisk()
+        case .ruleReview(let id): openRuleReview(id)
         }
     }
 
@@ -30,6 +31,9 @@ extension Store {
         if scheduled { guard AppPermissions.allGranted else { return } }
         else if !requirePermissions(for: .scan) { return }
         scheduledRun = scheduled
+        // A new scan replaces the lists and the selection a rule review stands on.
+        closeRuleReview()
+        refreshExclusions()
         if !scheduled {
             // A manual scan restarts the schedule clock and is the moment to ask for notifications.
             Prefs.set(Date(), Prefs.Key.lastScheduledScan)
@@ -85,6 +89,7 @@ extension Store {
     /// Finds large files only (no full map): quick, its own button on the Large files page.
     func findLargeFiles() {
         guard !isFindingLargeFiles, !isMappingDisk else { return }
+        refreshExclusions()
         isFindingLargeFiles = true
         pending.insert(.largeFiles)
         mapProgress = (0, "")
@@ -125,8 +130,10 @@ extension Store {
     }
 
     func mapDisk() {
-        guard !isMappingDisk else { return }
+        // Both scans write items[.largeFiles] and the same pending flag, so they never run together.
+        guard !isMappingDisk, !isFindingLargeFiles else { return }
         guard requirePermissions(for: .map) else { return }
+        refreshExclusions()
         isMappingDisk = true
         pending.insert(.largeFiles)
         mapProgress = (0, "")
@@ -152,7 +159,7 @@ extension Store {
                 tree = result.root
                 spaceFocus = volume != nil ? result.root
                     : (result.root.children.first { $0.url?.path == FileManager.default.homeDirectoryForCurrentUser.path } ?? result.root)
-                items[.largeFiles] = result.largeFiles
+                items[.largeFiles] = result.largeFiles.filter { !isIgnored($0) }
                 pending.remove(.largeFiles)
                 isMappingDisk = false
                 lastMap = Date()

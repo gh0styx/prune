@@ -8,7 +8,7 @@ enum CategoryGroup: String, CaseIterable {
 }
 
 enum CategoryID: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case nodeModules, buildArtifacts, xcode, docker, packageCaches, appCaches, messengerCaches, logs, downloads, iosBackups, mailAttachments, systemData, largeFiles, apps, duplicates, security
+    case nodeModules, buildArtifacts, xcode, docker, packageCaches, appCaches, messengerCaches, logs, downloads, iosBackups, mailAttachments, messageAttachments, macosInstallers, systemData, largeFiles, apps, duplicates, security
 
     /// Categories that count as junk: summed into "reclaimable" and shown on the overview.
     static var junk: [CategoryID] { allCases.filter { ![.largeFiles, .apps, .duplicates, .security].contains($0) } }
@@ -30,6 +30,8 @@ enum CategoryID: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .largeFiles: "Large files"
         case .apps: "Apps"
         case .mailAttachments: "Mail attachments"
+        case .messageAttachments: "Messages attachments"
+        case .macosInstallers: "macOS installers"
         case .systemData: "System data"
         case .duplicates: "Duplicates"
         case .security: "Security check"
@@ -44,12 +46,14 @@ enum CategoryID: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .docker: "Unused images, build cache, stopped containers and volumes."
         case .packageCaches: "npm, pnpm, Yarn, Bun, pip, uv, Homebrew, Cargo, Gradle."
         case .appCaches: "Caches that apps rebuild on their own when needed."
-        case .messengerCaches: "Photos, videos and files kept by messengers. They download again when you open a chat."
+        case .messengerCaches: "Cached media and web caches kept by messengers. Quit each app before cleaning."
         case .logs: "Old diagnostic and application logs."
         case .downloads: "Installers you already used and files untouched for 90+ days."
         case .iosBackups: "Local backups of iPhone and iPad. Check you have a newer one first."
         case .apps: "Remove apps together with the files they leave in your Library."
         case .mailAttachments: "Attachments Mail saved when you opened them. Mail downloads them again if needed."
+        case .messageAttachments: "Photos, videos and files inside Messages. Shown with their size only; open in Finder to review."
+        case .macosInstallers: "Install macOS apps in Applications. Re-download any time from System Settings."
         case .systemData: "Time Machine snapshots and app caches in Group Containers. VM disks, simulator runtimes and logs are shown with their size only."
         case .duplicates: "Identical files and similar photos. Keep one, move the rest to the Trash."
         case .security: "Startup items, browser extensions and known adware."
@@ -72,6 +76,8 @@ enum CategoryID: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .largeFiles: "doc.text.magnifyingglass"
         case .apps: "app.badge"
         case .mailAttachments: "paperclip"
+        case .messageAttachments: "message"
+        case .macosInstallers: "arrow.down.app"
         case .systemData: "internaldrive"
         case .duplicates: "square.on.square"
         case .security: "checkmark.shield"
@@ -94,6 +100,8 @@ enum CategoryID: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .largeFiles: "doc.fill"
         case .apps: "app.badge.fill"
         case .mailAttachments: "paperclip"
+        case .messageAttachments: "message.fill"
+        case .macosInstallers: "arrow.down.app.fill"
         case .systemData: "internaldrive.fill"
         case .duplicates: "square.on.square.fill"
         case .security: "checkmark.shield.fill"
@@ -105,7 +113,7 @@ enum CategoryID: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .nodeModules, .buildArtifacts, .xcode, .docker, .packageCaches: .developer
         case .appCaches, .messengerCaches, .logs, .downloads, .iosBackups: .system
         case .largeFiles, .apps, .duplicates, .security: .storage
-        case .mailAttachments, .systemData: .system
+        case .mailAttachments, .messageAttachments, .macosInstallers, .systemData: .system
         }
     }
 
@@ -118,8 +126,10 @@ enum CategoryID: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .docker: item.kind == "images" || item.kind == "build cache"
         case .packageCaches, .logs: true
         case .mailAttachments: true
+        case .macosInstallers: item.isStale
         // Off by default: media is downloaded again, but only once you open the chat again.
-        case .appCaches, .messengerCaches, .largeFiles, .downloads, .iosBackups, .apps, .duplicates, .security, .systemData: false
+        // Messages attachments are report-only and never selected.
+        case .appCaches, .messengerCaches, .messageAttachments, .largeFiles, .downloads, .iosBackups, .apps, .duplicates, .security, .systemData: false
         }
     }
 }
@@ -144,8 +154,17 @@ struct CleanItem: Identifiable, Hashable, Sendable {
     /// Data the user may want to keep (editor extensions, app archives, models). Never selected by default and
     /// only removed when the user ticks it; the confirmation says so first.
     var checkFirst = false
+    /// One short line, already translated, saying why Prune lists this item and whether it is safe to pre-select.
+    var reason = ""
 
     var id: String { url.absoluteString }
+
+    /// The project a node_modules or build folder belongs to, so the whole project can be excluded.
+    var projectFolder: URL? {
+        guard category == .nodeModules || category == .buildArtifacts else { return nil }
+        let project = url.deletingLastPathComponent()
+        return project.path == FileManager.default.homeDirectoryForCurrentUser.path ? nil : project
+    }
 }
 
 enum DockerStatus: Equatable, Sendable {
@@ -173,6 +192,7 @@ enum Route: Hashable {
     case devServers
     case maintenance
     case loginItems
+    case ruleReview
     case category(CategoryID)
 }
 

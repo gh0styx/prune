@@ -3,13 +3,14 @@ import ServiceManagement
 
 struct SettingsView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", menuBar = "Menu bar", scanning = "Scanning", permissions = "Permissions", about = "About"
+        case general = "General", menuBar = "Menu bar", scanning = "Scanning", rules = "Rules", permissions = "Permissions", about = "About"
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .general: "gearshape"
             case .menuBar: "menubar.rectangle"
             case .scanning: "magnifyingglass"
+            case .rules: "calendar.badge.clock"
             case .permissions: "lock.shield"
             case .about: "info.circle"
             }
@@ -52,6 +53,7 @@ struct SettingsView: View {
                     case .general: GeneralSettings()
                     case .menuBar: MenuBarSettings()
                     case .scanning: ScanningSettings()
+                    case .rules: RulesSettings()
                     case .permissions: PermissionSettings()
                     case .about: AboutSettings()
                     }

@@ -186,8 +186,15 @@ struct SecurityView: View {
 }
 
 private struct FindingRow: View {
+    @Environment(Store.self) private var store
     let finding: SecurityFinding
     let onRemove: () -> Void
+
+    /// In the never-clean list: still reported, but Prune won't offer to remove it.
+    private var excluded: Bool {
+        _ = store.ignored       // redraw when the list changes
+        return finding.path.map(IgnoreList.protects) ?? false
+    }
 
     var body: some View {
         HoverRow {
@@ -227,7 +234,10 @@ private struct FindingRow: View {
                     Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                         .buttonStyle(PruneButtonStyle(kind: .ghost, height: 28))
                 }
-                if finding.canTrash {
+                if finding.canTrash && excluded {
+                    Badge(text: "Never cleaned", color: Theme.muted)
+                        .help(tr("Change the list in Settings › Scanning."))
+                } else if finding.canTrash {
                     Button("Remove…", action: onRemove)
                         .buttonStyle(PruneButtonStyle(kind: finding.severity == .threat ? .danger : .secondary, height: 28))
                 }
@@ -242,6 +252,10 @@ private struct FindingRow: View {
                 Button("Copy path") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(url.path, forType: .string)
+                }
+                if finding.canTrash && !excluded {
+                    Divider()
+                    Button("Never Clean This") { store.exclude([url]) }
                 }
             }
         }
