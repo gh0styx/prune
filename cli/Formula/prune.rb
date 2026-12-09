@@ -1,11 +1,11 @@
 # Homebrew formula for the prune CLI (terminal companion to Prune.app).
-# Local draft: the tap gh0styx/homebrew-tap does not exist yet, and the url and sha256 below
-# point at a tag that is not published yet. Fill them in when the CLI is released.
+# Not in a tap yet (gh0styx/homebrew-tap does not exist); install locally with
+# brew install --formula cli/Formula/prune.rb
 class Prune < Formula
   desc "Find and clean reclaimable disk space on macOS from the terminal"
   homepage "https://prune.gh0styx.com"
-  url "https://github.com/gh0styx/prune/archive/refs/tags/cli-v0.1.0.tar.gz"
-  sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+  url "https://github.com/gh0styx/prune/archive/refs/tags/cli-v0.1.14.tar.gz"
+  sha256 "917a0c836d07cd50e53512edefc2abb477353245d594b26f04aeac98dcb3e295"
   license "MIT"
 
   depends_on xcode: ["16.0", :build]
