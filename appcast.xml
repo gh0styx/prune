@@ -3,12 +3,12 @@
     <channel>
         <title>Prune</title>
         <item>
-            <title>0.1.13</title>
-            <pubDate>Sun, 29 Nov 2026 21:55:50 +0200</pubDate>
-            <sparkle:version>16</sparkle:version>
-            <sparkle:shortVersionString>0.1.13</sparkle:shortVersionString>
+            <title>0.1.14</title>
+            <pubDate>Wed, 09 Dec 2026 15:49:59 +0200</pubDate>
+            <sparkle:version>17</sparkle:version>
+            <sparkle:shortVersionString>0.1.14</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/gh0styx/prune/releases/download/v0.1.13/Prune-0.1.13.dmg" length="6684200" type="application/octet-stream" sparkle:edSignature="NHIP2C7TghfUWOmV+YNz9TktB4tM5Feaoe9Id6RWWDFVktbLninVOahgJNZTzZzD5AMFI7fXMiQpjXGGmn8XCA=="/>
+            <enclosure url="https://github.com/gh0styx/prune/releases/download/v0.1.14/Prune-0.1.14.dmg" length="6882923" type="application/octet-stream" sparkle:edSignature="tcj0hgA6bvlgMyJ5kV2WjabnRGrT9SUfPHLcKmWPCQ4HTt+cVoCApWDW38GBRp9VEqMRMDym/cNdBlw/FYgnCA=="/>
         </item>
     </channel>
 </rss>
