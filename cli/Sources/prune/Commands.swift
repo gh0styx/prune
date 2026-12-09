@@ -1,6 +1,57 @@
 import Foundation
 import Darwin
 
+private final class CleanProgress: @unchecked Sendable {
+    private let lock = NSLock()
+    private let queue = DispatchQueue(label: "app.prune.cli.history")
+    private var pending: HistoryEntry?
+    private var queued = false
+    private var stopped = false
+
+    var interrupted: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return stopped
+    }
+
+    func stop() {
+        lock.lock(); defer { lock.unlock() }
+        stopped = true
+    }
+
+    func add(_ entry: HistoryEntry) {
+        lock.lock()
+        pending = entry
+        let schedule = !queued
+        queued = true
+        lock.unlock()
+        if schedule { queue.async { self.persist() } }
+    }
+
+    private func persist() {
+        while true {
+            lock.lock()
+            let entry = pending
+            pending = nil
+            if entry == nil { queued = false }
+            lock.unlock()
+            guard let entry else { return }
+            if HistoryFile.save([entry]) == nil {
+                lock.lock()
+                if pending == nil { pending = entry }
+                queued = false
+                lock.unlock()
+                return
+            }
+        }
+    }
+
+    func flush() -> Bool {
+        queue.sync { persist() }
+        lock.lock(); defer { lock.unlock() }
+        return pending == nil
+    }
+}
+
 /// The subcommands. Anything that removes files goes to the Trash, and only with --yes.
 enum Commands {
     static func scanner(_ o: Options) -> Scanner {
@@ -93,23 +144,48 @@ enum Commands {
         let total = plan.reduce(Int64(0)) { $0 + $1.size }
         guard o.yes else {
             say("\nDry run: nothing was removed. Would free " + Style.bold(bytes(total)) + ".")
-            say("Re-run with " + Style.cyan("--yes") + " to move these to the Trash.")
+            let permanent = plan.filter { $0.command != nil }
+            say("Re-run with " + Style.cyan("--yes") + (permanent.isEmpty ? " to move these to the Trash." : " to clean them."))
+            if !permanent.isEmpty {
+                say(Style.yellow("Removed for good, not via the Trash: ") + permanent.map(\.name).joined(separator: ", "))
+            }
             return 0
         }
-        let result = Trasher.trash(plan)
-        if !result.entry.items.isEmpty {
-            var history = HistoryFile.load()
-            history.insert(result.entry, at: 0)
-            HistoryFile.save(history)
+        let progress = CleanProgress()
+        let signalQueue = DispatchQueue(label: "app.prune.cli.signals")
+        let oldInterrupt = signal(SIGINT, SIG_IGN)
+        let oldTerminate = signal(SIGTERM, SIG_IGN)
+        let signals = [SIGINT, SIGTERM].map { number in
+            let source = DispatchSource.makeSignalSource(signal: number, queue: signalQueue)
+            source.setEventHandler { progress.stop() }
+            source.resume()
+            return source
         }
-        let failed = plan.count - result.trashed.count
-        say("\n" + Style.green("Moved to Trash: ") + bytes(result.freed) + (failed > 0 ? Style.yellow("  skipped \(failed)") : ""))
-        say(Style.dim("Empty the Trash to free the space. `prune history` lists what was moved."))
+        defer {
+            signals.forEach { $0.cancel() }
+            signal(SIGINT, oldInterrupt)
+            signal(SIGTERM, oldTerminate)
+        }
+        let result = Trasher.trash(plan, shouldStop: { progress.interrupted }) { progress.add($0) }
+        if !progress.flush() {
+            say(Style.yellow("Could not save history. Check the Prune application support folder."))
+        }
+        let notReached = progress.interrupted ? plan.count - result.trashed.count - result.failures.count : 0
+        let failed = plan.count - result.trashed.count - notReached
+        let permanent = plan.filter { $0.command != nil && result.trashed.contains($0.id) }
+        say("\n" + Style.green(permanent.isEmpty ? "Moved to Trash: " : "Cleaned: ") + bytes(result.freed) + (failed > 0 ? Style.yellow("  skipped \(failed)") : ""))
+        if progress.interrupted {
+            say(Style.yellow("Stopped: ") + "\(notReached) items were not touched. Run the same command again to continue.")
+        }
+        if !permanent.isEmpty {
+            say(Style.yellow("Removed for good (cannot be restored): ") + permanent.map(\.name).joined(separator: ", "))
+        }
+        say(Style.dim("Files moved to the Trash can be restored; empty the Trash to free the space. `prune history` lists them."))
         for f in result.failures {
             say(Style.yellow("Not removed: ") + f.name + " — " + f.reason)
             if let hint = f.hint { say(Style.dim("  " + hint)) }
         }
-        return failed > 0 ? 1 : 0
+        return progress.interrupted ? 130 : (failed > 0 ? 1 : 0)
     }
 
     /// Where an item is, plus its reason when that is a warning or the only explanation there is.
@@ -270,33 +346,6 @@ enum Commands {
         let s = Int(seconds)
         let d = s / 86400, h = (s % 86400) / 3600, m = (s % 3600) / 60
         return d > 0 ? "\(d)d \(h)h \(m)m" : h > 0 ? "\(h)h \(m)m" : "\(m)m"
-    }
-
-    // MARK: history
-
-    static func history(_ o: Options) {
-        let entries = Array(HistoryFile.load().prefix(o.limit))
-        if o.json {
-            let encoder = JSONEncoder()
-            encoder.dateEncodingStrategy = .iso8601
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = (try? encoder.encode(entries)) ?? Data("[]".utf8)
-            FileHandle.standardOutput.write(data)
-            say("")
-            return
-        }
-        guard !entries.isEmpty else {
-            say("No cleaning history yet.")
-            return
-        }
-        let df = DateFormatter()
-        df.dateStyle = .medium
-        df.timeStyle = .short
-        for e in entries {
-            let inTrash = e.inTrash.count
-            say(column(df.string(from: e.date), 22) + rightColumn(bytes(e.total), 10) + "  "
-                + Style.dim("\(e.items.count) items" + (inTrash > 0 ? ", \(inTrash) still in Trash" : "")))
-        }
     }
 
     // MARK: optimize

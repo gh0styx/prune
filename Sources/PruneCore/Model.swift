@@ -145,6 +145,7 @@ struct CleanItem: Identifiable, Hashable, Sendable {
     let isStale: Bool
     /// Set for items that are cleaned by running a command instead of moving files to the Trash.
     var command: [String]? = nil
+    var dockerTarget: DockerTarget? = nil
     /// Bytes held by hard links that also exist outside this item. Removing it won't free these.
     var shared: Int64 = 0
     /// A file an uninstalled app left in ~/Library. Allowed through the trash rules only as part of an uninstall.

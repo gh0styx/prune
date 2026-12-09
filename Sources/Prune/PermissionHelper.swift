@@ -127,6 +127,7 @@ private struct DragToSettingsCard: View {
                 }
                 .buttonStyle(.plain)
                 .help(tr("Close"))
+                .accessibilityLabel(tr("Close"))
             }
             HStack(spacing: 12) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: appURL.path))

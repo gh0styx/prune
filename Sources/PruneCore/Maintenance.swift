@@ -100,21 +100,9 @@ enum MaintenanceRunner {
     }
 
     private static func exec(_ path: String, _ args: [String], timeout: TimeInterval = 300) -> (status: Int32, out: String, err: String) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let o = Pipe(), e = Pipe()
-        p.standardOutput = o
-        p.standardError = e
-        do { try p.run() } catch { return (-1, "", error.localizedDescription) }
-        // Drain stderr concurrently so a chatty tool can't fill the pipe and stall.
-        var errData = Data()
-        let group = DispatchGroup()
-        group.enter()
-        DispatchQueue.global().async { errData = e.fileHandleForReading.readDataToEndOfFile(); group.leave() }
-        let outData = o.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        group.wait()
-        return (p.terminationStatus, String(data: outData, encoding: .utf8) ?? "", String(data: errData, encoding: .utf8) ?? "")
+        // Both pipes are drained while it runs, and a task that hangs is stopped after `timeout`.
+        let run = Shell.execute(path, args, timeout: timeout)
+        let err = run.timedOut && run.errorText.isEmpty ? trf("Stopped after %lld seconds", Int(timeout)) : run.errorText
+        return (run.timedOut && run.status == 0 ? -1 : run.status, run.output, err)
     }
 }

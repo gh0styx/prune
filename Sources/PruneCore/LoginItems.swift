@@ -132,16 +132,7 @@ enum LoginItemsScanner {
 
     @discardableResult
     private static func run(_ args: [String]) -> (status: Int32, err: String) {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-        p.arguments = args
-        let e = Pipe()
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = e
-        do { try p.run() } catch { return (-1, error.localizedDescription) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + 20) { if p.isRunning { p.terminate() } }
-        let data = e.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return (p.terminationStatus, String(data: data, encoding: .utf8) ?? "")
+        let r = Shell.execute("/bin/launchctl", args, timeout: 20, captureOutput: false)
+        return (r.timedOut && r.status == 0 ? -1 : r.status, r.errorText)
     }
 }

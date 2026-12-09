@@ -37,10 +37,11 @@ final class CheckFirstTests: SandboxedTestCase {
         ], checkFirst: true)
     }
 
-    /// Current behaviour: the app-data folders themselves pass, not only the entries inside them.
-    /// The scanners only ever offer entries inside these folders.
-    func testTheListedFoldersThemselvesPass() {
-        assertAllowed(appFolders.map { inHome($0).path }, checkFirst: true)
+    /// The shared app-data folders themselves never pass, only one app's entry directly inside them.
+    /// (They used to pass: a check-first item for ~/Library/Application Support would have taken every app's data.)
+    func testTheListedFoldersThemselvesAreRefused() {
+        assertRefused(appFolders.map { inHome($0).path }, checkFirst: true)
+        assertRefused(appFolders.map { inHome("\($0)/com.example.app/deeper").path }, checkFirst: true)
     }
 
     func testLinksAreFollowedBeforeTheCheck() throws {

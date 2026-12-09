@@ -53,18 +53,26 @@ enum IgnoreList {
         protects(url, entries: paths)
     }
 
+    /// Paths are compared ignoring case: on a case-insensitive disk (the default) "~/work" is "~/Work", and an
+    /// entry typed with the other case must still protect it. On a case-sensitive disk this errs on the side of
+    /// leaving more alone. Unicode spellings of one name (é as one or two code points) compare equal too.
     static func matches(_ url: URL, entries: [String]) -> Bool {
         // Scans ask this for every file, so an empty list costs nothing.
         guard !entries.isEmpty else { return false }
-        let k = key(for: url)
-        return entries.contains { k == $0 || (url.isFileURL && k.hasPrefix(folder($0))) }
+        let k = key(for: url).lowercased()
+        return entries.contains { entry in
+            let e = entry.lowercased()
+            return k == e || (url.isFileURL && !entry.contains("://") && k.hasPrefix(folder(e)))
+        }
     }
 
     static func protects(_ url: URL, entries: [String]) -> Bool {
         if matches(url, entries: entries) { return true }
         guard url.isFileURL, !entries.isEmpty else { return false }
         // Compare with symlinks resolved too, so another route to the same folder is refused as well.
-        func variants(_ u: URL) -> [String] { [u.standardizedFileURL.path, u.resolvingSymlinksInPath().standardizedFileURL.path] }
+        func variants(_ u: URL) -> [String] {
+            [u.standardizedFileURL.path, u.resolvingSymlinksInPath().standardizedFileURL.path].map { $0.lowercased() }
+        }
         let own = variants(url)
         return entries.contains { entry in
             guard !entry.contains("://") else { return false }
@@ -121,13 +129,24 @@ enum IgnoreList {
     private static func load() -> [String] {
         if let data = try? Data(contentsOf: fileURL),
            let list = try? JSONDecoder().decode([String].self, from: data) {
-            return list.filter { !$0.isEmpty }
+            return cleaned(list)
         }
-        return (UserDefaults.standard.stringArray(forKey: Prefs.Key.ignoredPaths) ?? []).filter { !$0.isEmpty }
+        return cleaned(UserDefaults.standard.stringArray(forKey: Prefs.Key.ignoredPaths) ?? [])
+    }
+
+    /// Entries in their standard form ("/a/b/" and "/a/./b" read as "/a/b"), without empty ones or repeats.
+    private static func cleaned(_ list: [String]) -> [String] {
+        var seen = Set<String>()
+        return list.filter { !$0.isEmpty }.map(normalize).filter { seen.insert($0).inserted }
     }
 
     private static func save(_ list: [String]) {
         try? FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(list).write(to: fileURL, options: .atomic)
     }
+}
+
+extension String {
+    /// Equal when compared without regard to case (and with Unicode-equivalent spellings equal).
+    func caseInsensitiveEquals(_ other: String) -> Bool { lowercased() == other.lowercased() }
 }

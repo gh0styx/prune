@@ -63,6 +63,7 @@ struct CategoryView: View {
                         }
                         .buttonStyle(.secondary)
                         .help(tr("Search again"))
+                        .accessibilityLabel(tr("Search again"))
                         .disabled(store.isFindingLargeFiles || store.isMappingDisk)
                     }
                 }
@@ -123,6 +124,8 @@ struct CategoryView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(removable.isEmpty)
+                    .accessibilityLabel(tr("Select all"))
+                    .accessibilityAddTraits(allState == true ? .isSelected : [])
                     .padding(.leading, -6)
                     sortHeader("Name", .name)
                     Spacer()
@@ -216,16 +219,17 @@ struct ItemRow: View {
                     }
                     .buttonStyle(.plain)
                     .help(tr("Prune only reports this. It is not removed. Click to show it in Finder."))
+                    .accessibilityLabel(tr("Reveal in Finder"))
                 } else {
                     CheckBox(state: selected)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
-                        Text(item.name)
+                        Text(item.nameLabel)
                             .font(Theme.sans(13, .medium))
                             .foregroundStyle(Theme.text)
                             .lineLimit(1)
-                        Text(item.kind)
+                        Text(item.kindLabel)
                             .font(Theme.mono(11))
                             .foregroundStyle(Theme.faint)
                             .lineLimit(1)

@@ -331,17 +331,10 @@ enum SecurityScanner {
 
     /// stdout and stderr together, whatever the exit code (spctl exits 1 when Gatekeeper is off).
     private static func capture(_ path: String, _ args: [String], timeout: TimeInterval = 10) -> String? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let pipe = Pipe()
-        p.standardOutput = pipe
-        p.standardError = pipe
-        do { try p.run() } catch { return nil }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return String(data: data, encoding: .utf8)
+        let r = Shell.execute(path, args, timeout: timeout)
+        // -1 without a timeout: the tool could not be started.
+        if r.status == -1 && !r.timedOut && r.out.isEmpty { return nil }
+        return r.output + "\n" + String(decoding: r.err, as: UTF8.self)
     }
 }
 

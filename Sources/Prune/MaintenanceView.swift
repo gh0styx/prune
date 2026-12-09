@@ -101,7 +101,7 @@ struct MaintenanceView: View {
         case .cancelled:
             Text("Cancelled").font(Theme.sans(12)).foregroundStyle(Theme.muted)
         case .failed(let msg):
-            Label(msg, systemImage: "exclamationmark.triangle.fill")
+            Label(tr(msg), systemImage: "exclamationmark.triangle.fill")
                 .labelStyle(.titleAndIcon)
                 .font(Theme.sans(11.5)).foregroundStyle(Theme.red).lineLimit(3)
         }

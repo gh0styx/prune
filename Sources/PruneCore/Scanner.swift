@@ -29,29 +29,42 @@ struct Scanner: Sendable {
     ]
 
     func projectRoots() -> [URL] {
-        if let override = projectRootOverride {
-            return override.filter { FileManager.default.fileExists(atPath: $0.path) }
-        }
         var seen = Set<String>()
         var roots: [URL] = []
-        let candidates = (Prefs.useDefaultFolders ? Self.defaultRootNames.map { home.appending(path: $0) } : [])
-            + Prefs.extraFolders.map { URL(fileURLWithPath: $0) }
+        let candidates = projectRootOverride ?? ((Prefs.useDefaultFolders ? Self.defaultRootNames.map { home.appending(path: $0) } : [])
+            + Prefs.extraFolders.map { URL(fileURLWithPath: $0) })
         for url in candidates {
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { continue }
-            let key = url.resolvingSymlinksInPath().path.lowercased()
+            let key = url.resolvingSymlinksInPath().standardizedFileURL.path
             if seen.insert(key).inserted { roots.append(url) }
         }
+        // An explicitly selected nested root may reach projects past the walk's depth limit.
+        if projectRootOverride != nil { return roots }
         // Drop folders that sit inside another root so nothing is counted twice.
-        func key(_ u: URL) -> String { u.resolvingSymlinksInPath().path.lowercased() }
+        func key(_ u: URL) -> String { u.resolvingSymlinksInPath().standardizedFileURL.path }
         return roots.filter { r in
-            !roots.contains { other in other != r && key(r).hasPrefix(key(other) + "/") }
+            !roots.contains { other in
+                guard other != r else { return false }
+                let parent = key(other)
+                return key(r).hasPrefix(parent.hasSuffix("/") ? parent : parent + "/")
+            }
         }
     }
 
     func scanProjects() -> [CleanItem] {
         var found: [(url: URL, category: CategoryID, kind: String)] = []
         for root in projectRoots() { walk(root, depth: 0, into: &found) }
+        var seen = Set<String>()
+        found = found.filter { seen.insert($0.url.resolvingSymlinksInPath().standardizedFileURL.path).inserted }
+        found = found.filter { item in
+            var parent = item.url.resolvingSymlinksInPath().standardizedFileURL.deletingLastPathComponent()
+            while parent.path != "/" {
+                if seen.contains(parent.path) { return false }
+                parent.deleteLastPathComponent()
+            }
+            return true
+        }
 
         var sizes = [(unique: Int64, shared: Int64)](repeating: (0, 0), count: found.count)
         sizes.withUnsafeMutableBufferPointer { buf in
@@ -236,9 +249,11 @@ struct Scanner: Sendable {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    func scanDocker() -> (status: DockerStatus, items: [CleanItem]) {
-        guard let docker = Self.dockerBinary() else { return (.notInstalled, []) }
-        guard let out = Shell.run(docker, ["system", "df", "--format", "{{.Type}}\t{{.TotalCount}}\t{{.Reclaimable}}"]) else {
+    func scanDocker(using binary: String? = nil) -> (status: DockerStatus, items: [CleanItem]) {
+        guard let docker = binary ?? Self.dockerBinary() else { return (.notInstalled, []) }
+        guard let target = DockerTarget.current(using: docker),
+              let out = Shell.run(docker, target.arguments + ["system", "df", "--format", "{{.Type}}\t{{.TotalCount}}\t{{.Reclaimable}}"]),
+              DockerTarget.current(using: docker) == target else {
             return (.notRunning, [])
         }
         let actions: [String: (name: String, kind: String, args: [String], reason: String)] = [
@@ -261,7 +276,8 @@ struct Scanner: Sendable {
             items.append(CleanItem(
                 url: URL(string: "docker://\(a.kind.replacingOccurrences(of: " ", with: "-"))")!,
                 category: .docker, name: tr(a.name), kind: a.kind, location: trf("%@ total", cols[1]) + " · docker \(a.args.prefix(2).joined(separator: " "))",
-                size: size, lastActivity: nil, isStale: false, command: [docker] + a.args, reason: tr(a.reason)))
+                size: size, lastActivity: nil, isStale: false, command: [docker] + a.args, dockerTarget: target,
+                reason: tr(a.reason)))
         }
         return (.running, items)
     }
@@ -308,37 +324,122 @@ struct Scanner: Sendable {
     }
 }
 
+struct DockerTarget: Hashable, Sendable {
+    let name: String
+    let endpoint: String
+
+    /// A named context keeps its own TLS settings, so it is passed by name; the endpoint is still
+    /// compared before every prune. The default context has no settings beyond the host.
+    var arguments: [String] {
+        name == "default" ? ["--host", endpoint] : ["--context", name]
+    }
+
+    static func current(using docker: String) -> DockerTarget? {
+        guard let output = Shell.run(docker, ["context", "inspect", "--format", "{{.Name}}\t{{.Endpoints.docker.Host}}"])
+        else { return nil }
+        let lines = output.split(whereSeparator: \.isNewline)
+        guard lines.count == 1 else { return nil }
+        let fields = lines[0].split(separator: "\t", omittingEmptySubsequences: false)
+        guard fields.count == 2, !fields[0].isEmpty, !fields[1].isEmpty, fields[1] != "<no value>" else { return nil }
+        return DockerTarget(name: String(fields[0]), endpoint: String(fields[1]))
+    }
+}
+
 enum Shell {
-    /// Runs a command and reports its exit status and stderr, so a failure can say what went wrong.
-    static func capture(_ path: String, _ args: [String], timeout: TimeInterval = 600) -> (status: Int32, error: String) {
+    /// What a finished (or stopped) command left behind.
+    struct Execution: Sendable {
+        var status: Int32
+        var out: Data
+        var err: Data
+        /// The command ran past its time limit and was stopped.
+        var timedOut: Bool
+
+        var output: String { String(decoding: out, as: UTF8.self) }
+        var errorText: String { String(decoding: err, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    /// Collects one pipe's bytes as they arrive, until end of file.
+    private final class Collector: @unchecked Sendable {
+        private let lock = NSLock()
+        private var data = Data()
+        private let ended = DispatchSemaphore(value: 0)
+
+        init(_ pipe: Pipe) {
+            pipe.fileHandleForReading.readabilityHandler = { [self] handle in
+                let chunk = handle.availableData
+                if chunk.isEmpty {
+                    handle.readabilityHandler = nil
+                    ended.signal()
+                } else {
+                    lock.lock(); data.append(chunk); lock.unlock()
+                }
+            }
+        }
+
+        /// Waits for end of file until `deadline`, then returns what arrived.
+        func finish(_ pipe: Pipe, by deadline: DispatchTime) -> Data {
+            if ended.wait(timeout: deadline) == .timedOut { pipe.fileHandleForReading.readabilityHandler = nil }
+            lock.lock(); defer { lock.unlock() }
+            return data
+        }
+    }
+
+    /// Runs a command and collects stdout and stderr. Both pipes are read while it runs, so a tool that writes a
+    /// lot to either one never stalls. Past `timeout` it gets SIGTERM, and SIGKILL two seconds later if it is
+    /// still there. A child process it left behind that keeps a pipe open is not waited for beyond a moment.
+    static func execute(_ path: String, _ args: [String], timeout: TimeInterval, environment: [String: String]? = nil,
+                        captureOutput: Bool = true, captureError: Bool = true) -> Execution {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: path)
         p.arguments = args
-        let err = Pipe()
-        p.standardOutput = FileHandle.nullDevice
-        p.standardError = err
-        do { try p.run() } catch { return (-1, error.localizedDescription) }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-        let data = err.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        let text = (String(data: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return (p.terminationStatus, text)
+        if let environment { p.environment = environment }
+        p.standardInput = FileHandle.nullDevice
+        let outPipe = captureOutput ? Pipe() : nil
+        let errPipe = captureError ? Pipe() : nil
+        p.standardOutput = outPipe ?? FileHandle.nullDevice
+        p.standardError = errPipe ?? FileHandle.nullDevice
+        let exited = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in exited.signal() }
+        let outCollector = outPipe.map(Collector.init)
+        let errCollector = errPipe.map(Collector.init)
+        do { try p.run() } catch {
+            outPipe?.fileHandleForReading.readabilityHandler = nil
+            errPipe?.fileHandleForReading.readabilityHandler = nil
+            return Execution(status: -1, out: Data(), err: Data(error.localizedDescription.utf8), timedOut: false)
+        }
+        var timedOut = false
+        if exited.wait(timeout: .now() + max(0, timeout)) == .timedOut {
+            timedOut = true
+            p.terminate()
+            if exited.wait(timeout: .now() + 2) == .timedOut {
+                kill(p.processIdentifier, SIGKILL)
+                _ = exited.wait(timeout: .now() + 2)
+            }
+        }
+        let grace: DispatchTime = .now() + (timedOut ? 0.5 : 2)
+        let out = outPipe.flatMap { pipe in outCollector?.finish(pipe, by: grace) } ?? Data()
+        let err = errPipe.flatMap { pipe in errCollector?.finish(pipe, by: grace) } ?? Data()
+        let status: Int32 = p.isRunning ? -1 : p.terminationStatus
+        return Execution(status: status, out: out, err: err, timedOut: timedOut)
+    }
+
+    /// Runs a command and reports its exit status and stderr, so a failure can say what went wrong.
+    static func capture(_ path: String, _ args: [String], timeout: TimeInterval = 600,
+                        environment: [String: String]? = nil) -> (status: Int32, error: String) {
+        let run = execute(path, args, timeout: timeout, environment: environment, captureOutput: false)
+        if run.timedOut {
+            let text = run.errorText
+            return (run.status == 0 ? -1 : run.status,
+                    text.isEmpty ? trf("Stopped after %lld seconds", Int64(timeout)) : text)
+        }
+        return (run.status, run.errorText)
     }
 
     /// Runs a binary and returns stdout, or nil on a non-zero exit or after `timeout` seconds
     /// (a stuck `docker` must never freeze scanning or cleaning).
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 30) -> String? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = args
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { p.terminate() } }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        return p.terminationStatus == 0 ? String(data: data, encoding: .utf8) : nil
+        let run = execute(path, args, timeout: timeout, captureError: false)
+        return run.status == 0 && !run.timedOut ? run.output : nil
     }
 }
 
@@ -418,8 +519,13 @@ final class GitActivity: @unchecked Sendable {
     init(home: URL) { self.home = home }
 
     func lastActivity(for project: URL) -> Activity {
-        var dir = project
-        while dir.path.count > home.path.count {
+        var dir = project.standardizedFileURL
+        let homePath = home.standardizedFileURL.path
+        // Inside the home folder the search stops at it; elsewhere (other disks, extra folders) it goes up to "/".
+        // It used to compare path lengths only, so a project on a path shorter than the home folder's
+        // (/Volumes/SSD/app with a long user name) never had its commits read and looked stale.
+        let insideHome = dir.path.hasPrefix(homePath + "/")
+        while dir.path != "/" && (!insideHome || dir.path.count > homePath.count) {
             if FileManager.default.fileExists(atPath: dir.appending(path: ".git").path) {
                 lock.lock()
                 let known = cache[dir.path]
@@ -456,14 +562,23 @@ enum Trasher {
     static func isSafe(_ url: URL, leftover: Bool = false, checkFirst: Bool = false) -> Bool {
         // Excluded items, and folders that hold one, are never removed, by either front end.
         if IgnoreList.protects(url) { return false }
+        // Both spellings must pass. Fully resolved: where a link leads (a link to /System is refused).
+        // Item's own place: links in the folders above resolved, the item's own name kept, because the Trash
+        // moves a link itself, so a link sitting in ~/Library/Preferences is judged by that folder.
+        let standard = url.standardizedFileURL
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let own = standard.pathComponents.count > 1
+            ? standard.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+                .appending(path: standard.lastPathComponent).standardizedFileURL.path
+            : standard.path
         // Check-first folders (editor extensions, app archives, models) are allowed only inside their own folders.
-        if checkFirst {
-            let p = url.resolvingSymlinksInPath().standardizedFileURL.path
-            return SystemData.checkFirstRoots.contains { p == $0 || p.hasPrefix($0 + "/") }
-        }
+        if checkFirst { return SystemData.allowsCheckFirst(resolved) && SystemData.allowsCheckFirst(own) }
+        return allows(resolved, leftover: leftover) && allows(own, leftover: leftover)
+    }
+
+    /// The path rules for one spelling of a path (standardized, links resolved as the caller decides).
+    private static func allows(_ path: String, leftover: Bool) -> Bool {
         let home = FileManager.default.homeDirectoryForCurrentUser.standardizedFileURL.path
-        // Resolve symlinks first: /Volumes/Macintosh HD points back at the startup disk.
-        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         // Files on other disks (external SSDs, USB sticks), but never their hidden system folders.
         if path.hasPrefix("/Volumes/") {
             let parts = path.dropFirst("/Volumes/".count).split(separator: "/")
@@ -485,7 +600,9 @@ enum Trasher {
         guard parts.count >= 2 else { return false }
         // Inside ~/Library only rebuildable places are allowed. iCloud Drive (Mobile Documents),
         // Mail, Messages, Containers, Preferences, Keychains… are refused unless uninstalling.
-        if parts[0] == "Library" {
+        // APFS ignores case: "~/library/Keychains" is ~/Library/Keychains, so the gate must too. Names inside
+        // are compared exactly, so a spelling that doesn't match is refused, never let through.
+        if parts[0].lowercased() == "library" {
             if leftover, parts.count == 3, Scanner.leftoverDirs.contains(String(parts[1])) { return true }
             // A user launch agent (one plist) flagged by the security check.
             if parts.count == 3, parts[1] == "LaunchAgents", rel.hasSuffix(".plist") { return true }
@@ -541,11 +658,19 @@ enum Trasher {
         return false
     }
 
-    static func trash(_ items: [CleanItem]) -> Result {
+    /// Moves the items to the Trash (or runs their command). `onRecord` gets the entry each time a record is added
+    /// to it, right after that item moved, so the caller can save it before the next item: a quit or a crash in
+    /// the middle of a long cleaning then loses no record of what already went.
+    static func trash(_ items: [CleanItem], onRecord: ((HistoryEntry) -> Void)? = nil) -> Result {
+        trash(items, shouldStop: { false }, onRecord: onRecord)
+    }
+
+    static func trash(_ items: [CleanItem], shouldStop: () -> Bool, onRecord: ((HistoryEntry) -> Void)? = nil) -> Result {
         var result = Result(entry: HistoryEntry(date: Date(), items: []))
         // The list may have changed in the other front end since this one read it.
         IgnoreList.reload()
         for item in items {
+            if shouldStop() { break }
             // Checked first, because command items never reach `isSafe`.
             if !item.reportOnly && IgnoreList.protects(item.url) {
                 result.failures.append(Failure(name: item.name, reason: tr("In your never-clean list, or holds something that is."),
@@ -553,12 +678,28 @@ enum Trasher {
                 continue
             }
             if let command = item.command, let bin = command.first {
-                let run = Shell.capture(bin, Array(command.dropFirst()), timeout: 600)
+                var args = Array(command.dropFirst())
+                var environment: [String: String]?
+                if item.category == .docker {
+                    guard let target = item.dockerTarget, DockerTarget.current(using: bin) == target else {
+                        result.failures.append(Failure(name: item.name, reason: tr("Docker context changed or is unavailable."),
+                                                       hint: tr("Scan again before cleaning Docker."), id: item.id))
+                        continue
+                    }
+                    if args.first == "builder" {
+                        // Prune the scanned daemon's build cache, even if Buildx selects a different builder.
+                        environment = ProcessInfo.processInfo.environment
+                        environment?["DOCKER_BUILDKIT"] = "0"
+                    }
+                    args = target.arguments + args
+                }
+                let run = Shell.capture(bin, args, timeout: 600, environment: environment)
                 if run.status == 0 {
                     result.freed += item.size
                     result.trashed.insert(item.id)
                     result.entry.items.append(HistoryItem(name: item.name, kind: item.kind, originalPath: "docker",
                                                           trashPath: nil, size: item.size, state: .pruned))
+                    onRecord?(result.entry)
                 } else {
                     let reason = run.error.isEmpty ? trf("command exited with code %lld", Int64(run.status)) : run.error
                     result.failures.append(Failure(name: item.name, reason: reason, hint: commandHint(for: item), id: item.id))
@@ -583,6 +724,7 @@ enum Trasher {
                 result.trashed.insert(item.id)
                 result.entry.items.append(HistoryItem(name: item.name, kind: item.kind, originalPath: item.url.path,
                                                       trashPath: (moved as URL?)?.path, size: item.size, state: .inTrash))
+                onRecord?(result.entry)
             } catch {
                 NSLog("Prune: could not trash \(item.url.path): \(error)")
                 // Permission denied: the caller retries this item with administrator rights (AdminTrash).

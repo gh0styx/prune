@@ -51,7 +51,7 @@ extension Store {
         default: nil
         }
         if let interval, let last = defaults.object(forKey: Prefs.Key.lastScheduledScan) as? Date,
-           Date().timeIntervalSince(last) > interval, !isScanning, !isCleaning,
+           Date().timeIntervalSince(last) > interval, !isScanning, !isCleaning, confirming == nil,
            // Don't replace a rule's suggestion while the user is looking through it.
            route != .ruleReview || ruleReviewItems.isEmpty {
             Prefs.set(Date(), Prefs.Key.lastScheduledScan)

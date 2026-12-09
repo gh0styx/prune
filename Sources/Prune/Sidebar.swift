@@ -337,6 +337,7 @@ private struct SidebarFooter: View {
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
             .help("Settings  ⌘,")
+            .accessibilityLabel(tr("Settings"))
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 12)

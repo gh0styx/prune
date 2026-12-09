@@ -26,6 +26,8 @@ struct DuplicatesView: View {
             PageHeader(title: "Duplicates", subtitle: CategoryID.duplicates.blurb) {
                 if current.phase == .done, !current.groups.isEmpty {
                     Button {
+                        // A copy may have gone since the search: never move the last one that is left.
+                        dropRemoved()
                         store.requestClean(cleanItems())
                     } label: {
                         HStack(spacing: 8) {
@@ -36,7 +38,7 @@ struct DuplicatesView: View {
                         }
                     }
                     .buttonStyle(.danger)
-                    .disabled(selectedFiles().isEmpty || store.isCleaning)
+                    .disabled(selectedFiles().isEmpty || store.isCleaning || store.isScanning)
                 }
             }
             .padding(.horizontal, 32)
@@ -85,6 +87,8 @@ struct DuplicatesView: View {
             if old && !new { dropRemoved() }
         }
         .onChange(of: store.ignored) { dropRemoved() }
+        // The results live in this view, so a search left running after it closes would be wasted work.
+        .onDisappear { states.values.forEach { $0.progress.cancel() } }
     }
 
     // MARK: States
@@ -222,6 +226,8 @@ struct DuplicatesView: View {
                 .buttonStyle(.plain)
                 .disabled(locked)
                 .help(locked ? tr("Keep at least one file in each group.") : "")
+                .accessibilityLabel(f.name)
+                .accessibilityAddTraits(on ? .isSelected : [])
                 DupThumb(url: f.url)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(f.name).font(Theme.sans(13, .medium)).foregroundStyle(Theme.text)
@@ -272,6 +278,8 @@ struct DuplicatesView: View {
             }.value
             withAnimation(.snappy) {
                 update(t) {
+                    // A cancelled search found nothing because it stopped: don't report "no duplicates".
+                    guard !progress.isCancelled else { $0.phase = .idle; return }
                     $0.groups = groups
                     $0.selected = Set(groups.flatMap { Self.defaultSelection($0, keepNewest: true) })
                     $0.phase = .done
@@ -282,6 +290,15 @@ struct DuplicatesView: View {
 
     private static func defaultSelection(_ g: DuplicateGroup, keepNewest: Bool) -> [URL] {
         g.trashed(keeping: keepNewest ? .newest : .oldest).map(\.url)
+    }
+
+    /// The selection with one copy unticked in every group where all of them are ticked.
+    static func keepingOne(_ selected: Set<URL>, in groups: [DuplicateGroup]) -> Set<URL> {
+        var result = selected
+        for g in groups where g.files.allSatisfy({ selected.contains($0.url) }) {
+            if let keeper = KeepRule.newest.keeper(in: g.files) { result.remove(keeper.url) }
+        }
+        return result
     }
 
     private func keep(_ g: DuplicateGroup, newest: Bool) {
@@ -336,7 +353,7 @@ struct DuplicatesView: View {
             withAnimation(.snappy) {
                 update(t) {
                     $0.groups = groups.sorted { $0.wasted > $1.wasted }
-                    $0.selected = $0.selected.intersection(alive)
+                    $0.selected = Self.keepingOne($0.selected.intersection(alive), in: groups)
                 }
             }
         }

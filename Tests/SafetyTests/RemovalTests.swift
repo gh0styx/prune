@@ -44,6 +44,21 @@ final class TrasherRemovalTests: SandboxedTestCase {
         XCTAssertEqual(result.failures.compactMap(\.id), [failing.id])
     }
 
+    func testStopsAfterCurrentItemAndReportsItsRecord() {
+        let first = item(URL(string: "docker://first")!, command: ["/usr/bin/true"])
+        let second = item(URL(string: "docker://second")!, command: ["/usr/bin/true"])
+        var stop = false
+        var records: [HistoryEntry] = []
+        let result = Trasher.trash([first, second], shouldStop: { stop }) { entry in
+            records.append(entry)
+            stop = true
+        }
+        XCTAssertEqual(result.trashed, [first.id])
+        XCTAssertEqual(records.count, 1)
+        XCTAssertEqual(records.first?.items.count, 1)
+        XCTAssertEqual(result.entry.id, records.first?.id)
+    }
+
     func testOnlyPermissionErrorsAskForAdministratorRights() {
         let cocoa = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)
         let posix = NSError(domain: NSPOSIXErrorDomain, code: Int(EPERM))
@@ -108,6 +123,11 @@ final class TrashOpsTests: SandboxedTestCase {
 
     func testPermanentDeleteWorksInAnotherDisksTrash() throws {
         let file = try makeFile("disk/.Trashes/501/file")
+        // The folder stands in for a mounted disk: a .Trashes folder only counts at a disk's mount point.
+        let saved = TrashOps.isMounted
+        let disk = inHome("disk").standardizedFileURL.path
+        TrashOps.isMounted = { $0 == disk }
+        defer { TrashOps.isMounted = saved }
         XCTAssertTrue(TrashOps.deleteForever(history(original: inHome("disk/file"), trash: file)))
         XCTAssertFalse(exists(file))
     }

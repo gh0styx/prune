@@ -1,5 +1,18 @@
 import SwiftUI
 
+// MARK: Item labels
+
+extension CleanItem {
+    /// Names and kinds from Prune's own fixed lists are translated here. File, folder and app names stay as they are.
+    var nameLabel: String {
+        category == .systemData && (reportOnly || SystemData.checkFirstPlaces.contains { $0.name == name }) ? tr(name) : name
+    }
+
+    var kindLabel: String {
+        [.systemData, .docker, .xcode, .security].contains(category) ? tr(kind) : kind
+    }
+}
+
 // MARK: Surfaces
 
 struct CardModifier: ViewModifier {

@@ -2,6 +2,8 @@ import SwiftUI
 
 /// The menu bar panel: what you can free, the disk, and one main action. Small actions are icons.
 struct MenuBarView: View {
+    /// The copy shown in Settings: it must not restyle that window or claim keyboard shortcuts.
+    var isPreview = false
     @Environment(Store.self) private var store
     @Environment(\.openWindow) private var openWindow
     @State private var servers: [DevServer] = []
@@ -144,13 +146,13 @@ struct MenuBarView: View {
                 Spacer()
                 IconButton(symbol: "gearshape", help: "Settings…") { SettingsOpener.open(openWindow) }
                 IconButton(symbol: "power", help: "Quit") { NSApp.terminate(nil) }
-                    .keyboardShortcut("q")
+                    .keyboardShortcut(isPreview ? nil : KeyboardShortcut("q"))
             }
             .padding(.horizontal, 8)
             .padding(.bottom, 8)
         }
         .frame(width: 320)
-        .glassWindowBackground()
+        .background { if !isPreview { Color.clear.glassWindowBackground() } }
         .task {
             guard store.developerMode else { return }
             servers = await Task.detached { DevServerScanner.scan().filter(\.isLikelyDevServer) }.value
@@ -245,6 +247,7 @@ struct IconButton: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .help(tr(help))
+        .accessibilityLabel(tr(help))
         .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }

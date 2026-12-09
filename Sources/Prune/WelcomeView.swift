@@ -323,6 +323,7 @@ private struct Setup: View {
                 }
                 Spacer()
                 Toggle("", isOn: $showMenuBar).toggleStyle(.switch).labelsHidden().tint(Theme.blue)
+                    .accessibilityLabel(tr("Show in the menu bar"))
             }
             .padding(16)
             .card()

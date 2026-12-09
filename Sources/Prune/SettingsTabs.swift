@@ -112,6 +112,8 @@ struct ScanningSettings: View {
                         Image(systemName: "minus.circle").foregroundStyle(Theme.muted)
                     }
                     .buttonStyle(.plain)
+                    .help(tr("Remove folder"))
+                    .accessibilityLabel(tr("Remove folder"))
                 }
             }
             SettingRow(title: "Add a folder…", detail: "Prune will look for projects inside it.") {
@@ -124,8 +126,14 @@ struct ScanningSettings: View {
             Spacer()
             Button("Rescan now") {
                 store.scan()
-                store.tree = nil
-                store.mapDisk()
+                // Without access the permissions card is waiting in the main window: show it, and don't let the
+                // map replace the scan it will start.
+                if store.gatedAction != nil {
+                    store.openMainWindow?()
+                } else {
+                    store.tree = nil
+                    store.mapDisk()
+                }
             }
             .buttonStyle(.primary)
         }
@@ -148,7 +156,7 @@ struct ScanningSettings: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = true
-        panel.prompt = "Add"
+        panel.prompt = tr("Add")
         guard panel.runModal() == .OK else { return }
         for url in panel.urls where !extraFolders.contains(url.path) { extraFolders.append(url.path) }
         Prefs.set(extraFolders, Prefs.Key.extraFolders)
@@ -388,7 +396,7 @@ struct MenuBarPreview: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(tr("Preview").uppercased())
                 .font(Theme.sans(10.5, .semibold)).tracking(0.6).foregroundStyle(Theme.faint)
-            MenuBarView()
+            MenuBarView(isPreview: true)
                 .fixedSize()
                 .onGeometryChange(for: CGSize.self, of: { $0.size }) { size = $0 }
                 .background(Theme.bg, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

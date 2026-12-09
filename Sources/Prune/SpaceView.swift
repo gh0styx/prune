@@ -80,6 +80,7 @@ private struct Breadcrumbs: View {
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.border))
             .disabled(node.parent == nil)
             .keyboardShortcut("[", modifiers: .command)
+            .accessibilityLabel(tr("Back"))
 
             ScrollView(.horizontal) {
                 HStack(spacing: 4) {

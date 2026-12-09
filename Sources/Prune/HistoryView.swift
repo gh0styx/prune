@@ -39,6 +39,14 @@ struct HistoryView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.never)
+        // Items on a disk that comes back become available again; items on one that goes away are shown as such.
+        .task { store.refreshHistory() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
+            store.refreshHistory()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
+            store.refreshHistory()
+        }
     }
 }
 
@@ -50,7 +58,7 @@ private struct HistorySummary: View {
         HStack(spacing: 12) {
             stat(tr("Cleanings"), "\(entries.count)")
             stat(tr("Freed for good"), Fmt.bytes(sum([.deleted, .pruned])))
-            stat(tr("In the Trash now"), Fmt.bytes(sum([.inTrash])))
+            stat(tr("In the Trash now"), Fmt.bytes(sum([.inTrash, .untracked])))
             stat(tr("Put back"), Fmt.bytes(sum([.restored])))
         }
     }
@@ -78,8 +86,8 @@ private struct EntryCard: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                IconTile(symbol: entry.inTrash.isEmpty ? "checkmark" : "trash.fill",
-                         color: entry.inTrash.isEmpty ? Theme.green : Theme.amber, size: 32)
+                IconTile(symbol: inTrashCount == 0 ? "checkmark" : "trash.fill",
+                         color: inTrashCount == 0 ? Theme.green : Theme.amber, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(plural(entry.items.count, .item) + " · " + Fmt.bytes(entry.total))
                         .font(Theme.sans(13.5, .semibold)).foregroundStyle(Theme.text)
@@ -87,13 +95,15 @@ private struct EntryCard: View {
                         .font(Theme.sans(12)).foregroundStyle(Theme.muted)
                 }
                 Spacer()
-                if !entry.inTrash.isEmpty {
+                if !entry.restorable.isEmpty {
                     Button("Restore") { store.restore(entry) }
                         .buttonStyle(PruneButtonStyle(kind: .secondary, height: 30))
+                }
+                if !entry.deletable.isEmpty {
                     Button { store.requestPurge(entry) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkles").font(.system(size: 11, weight: .bold))
-                            Text(trf("Free %@", Fmt.bytes(entry.inTrashSize)))
+                            Text(trf("Free %@", Fmt.bytes(entry.deletableSize)))
                         }
                     }
                     .buttonStyle(PruneButtonStyle(kind: .primary, height: 30))
@@ -106,6 +116,7 @@ private struct EntryCard: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(tr(open ? "Hide details" : "Show details"))
             }
             .padding(14)
 
@@ -114,15 +125,16 @@ private struct EntryCard: View {
                 VStack(spacing: 0) {
                     ForEach(entry.items) { item in
                         HStack(spacing: 10) {
-                            Circle().fill(color(item.state)).frame(width: 6, height: 6)
+                            Circle().fill(color(item)).frame(width: 6, height: 6)
                             Text(item.name).font(Theme.sans(12.5, .medium)).foregroundStyle(Theme.text).lineLimit(1)
                             Text(Fmt.tilde(item.originalPath)).font(Theme.mono(11)).foregroundStyle(Theme.faint)
                                 .lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            Text(label(item.state)).font(Theme.sans(11)).foregroundStyle(Theme.muted)
+                            Text(label(item)).font(Theme.sans(11)).foregroundStyle(Theme.muted)
+                                .help(hint(item))
                             Text(Fmt.bytes(item.size)).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
                                 .frame(width: 70, alignment: .trailing)
-                            if item.state == .inTrash {
+                            if item.canRestore {
                                 Button("Put back") { store.restore(entry, only: item) }
                                     .buttonStyle(.ghost)
                             }
@@ -139,25 +151,45 @@ private struct EntryCard: View {
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
+    /// Items that went to the Trash and are still there, including ones only Finder can put back.
+    private var inTrashCount: Int { entry.items.filter { $0.state == .inTrash || $0.state == .untracked }.count }
+
     private var status: String {
-        let trash = entry.inTrash.count
+        let trash = inTrashCount
         if trash == entry.items.count { return tr("in the Trash") }
         if trash == 0 { return tr("done") }
         return trf("%lld still in the Trash", trash)
     }
 
-    private func label(_ s: HistoryItem.State) -> String {
-        switch s {
-        case .inTrash: "In Trash"
-        case .restored: "Restored"
-        case .deleted: "Deleted"
-        case .pruned: "Pruned"
+    private func label(_ item: HistoryItem) -> String {
+        switch item.state {
+        case .inTrash: item.volumeOffline ? tr("Disk not connected") : tr("In Trash")
+        case .untracked: tr("In Trash · put back in Finder")
+        case .restored: tr("Restored")
+        case .deleted: tr("Deleted")
+        case .pruned: tr("Removed for good")
         }
     }
 
-    private func color(_ s: HistoryItem.State) -> Color {
-        switch s {
-        case .inTrash: Theme.amber
+    /// Why an item has no "Put back" or can't be freed from here.
+    private func hint(_ item: HistoryItem) -> String {
+        switch item.state {
+        case .inTrash where item.volumeOffline:
+            tr("The disk with this Trash is not connected. Connect it to put the item back.")
+        case .inTrash where item.identity == nil:
+            tr("Cleaned by an older Prune. Put it back here, or delete it from the Trash in Finder.")
+        case .untracked:
+            tr("Prune can't tell which item in the Trash this is. Put it back from the Trash in Finder.")
+        case .pruned:
+            tr("Removed by a command (Docker, Time Machine). It can't be put back.")
+        default: ""
+        }
+    }
+
+    private func color(_ item: HistoryItem) -> Color {
+        switch item.state {
+        case .inTrash: item.volumeOffline ? Theme.faint : Theme.amber
+        case .untracked: Theme.amber
         case .restored: Theme.blue
         case .deleted, .pruned: Theme.green
         }
@@ -174,10 +206,10 @@ struct PurgeSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 IconTile(symbol: "exclamationmark.triangle.fill", color: Theme.red, size: 36)
-                Text(trf("Delete %@ for good?", Fmt.bytes(entry.inTrashSize)))
+                Text(trf("Delete %@ for good?", Fmt.bytes(entry.deletableSize)))
                     .font(Theme.sans(17, .semibold)).foregroundStyle(Theme.text)
             }
-            Text(trf("This permanently deletes %@ Prune moved to the Trash. Nothing else in your Trash is touched. This can't be undone.", plural(entry.inTrash.count, .item)))
+            Text(trf("This permanently deletes %@ Prune moved to the Trash. Nothing else in your Trash is touched. This can't be undone.", plural(entry.deletable.count, .item)))
                 .font(Theme.sans(13)).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {

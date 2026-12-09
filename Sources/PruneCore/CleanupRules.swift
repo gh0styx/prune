@@ -80,7 +80,11 @@ struct CleanupRule: Codable, Hashable, Identifiable, Sendable {
     }
 
     func isDue(at now: Date, calendar: Calendar = .current) -> Bool {
-        enabled && now >= nextCheck(calendar: calendar)
+        guard enabled else { return false }
+        // A last check more than a day ahead of now (the clock was wrong, or the file came from another Mac) would
+        // keep the rule quiet until that date: check now instead, which sets the date right again.
+        if lastCheck > now.addingTimeInterval(60 * 60 * 24) { return true }
+        return now >= nextCheck(calendar: calendar)
     }
 }
 

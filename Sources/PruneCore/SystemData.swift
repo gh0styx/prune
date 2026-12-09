@@ -210,21 +210,50 @@ enum SystemData {
     /// Absolute paths the check-first items may be removed from: the fixed places above, and the folders
     /// of apps in Application Support, Containers and Group Containers (for large folders and leftovers).
     static var checkFirstRoots: [String] {
-        checkFirstPlaces.map { home.appending(path: $0.path).path }
-            + ["Library/Application Support", "Library/Containers", "Library/Group Containers", "Library/Caches",
-               "Library/Preferences", "Library/Saved Application State", "Library/HTTPStorages", "Library/WebKit",
-               "Library/Logs"]
-                .map { home.appending(path: $0).path }
+        checkFirstPlaces.map { home.appending(path: $0.path).path } + checkFirstAppFolders
+    }
+
+    /// The shared folders apps keep their data in. A check-first item here is one app's entry directly inside
+    /// (never the shared folder itself, never something deeper, never one of macOS's own).
+    static var checkFirstAppFolders: [String] {
+        ["Library/Application Support", "Library/Containers", "Library/Group Containers", "Library/Caches",
+         "Library/Preferences", "Library/Saved Application State", "Library/HTTPStorages", "Library/WebKit",
+         "Library/Logs"].map { home.appending(path: $0).path }
+    }
+
+    /// Whether a check-first item may go: anywhere inside one of the fixed places, or one non-Apple entry
+    /// directly inside one of the app folders. `path` has its links resolved already.
+    static func allowsCheckFirst(_ path: String) -> Bool {
+        let fixed = checkFirstPlaces.map { home.appending(path: $0.path).standardizedFileURL.path }
+        if fixed.contains(where: { path.caseInsensitiveEquals($0) || path.lowercased().hasPrefix($0.lowercased() + "/") }) {
+            return true
+        }
+        for folder in checkFirstAppFolders.map({ URL(fileURLWithPath: $0).standardizedFileURL.path }) {
+            guard path.lowercased().hasPrefix(folder.lowercased() + "/") else { continue }
+            let rest = path.dropFirst(folder.count + 1)
+            guard !rest.isEmpty, !rest.contains("/") else { return false }
+            return !isAppleEntry(String(rest))
+        }
+        return false
+    }
+
+    /// macOS's own entries in the Library folders: com.apple.*, group.com.apple.*, team-prefixed Apple groups,
+    /// and the Application Support folders listed in `appleSupportFolders`.
+    static func isAppleEntry(_ name: String) -> Bool {
+        let id = leftoverIdentifier(name)
+        return isAppleOwned(supportFolder: name) || id.hasPrefix("com.apple.") || id.contains(".apple.")
+            || id.hasPrefix("apple.") || id == "apple"
     }
 
     /// Folders in Application Support that are big (over 500 MB) and hold no cache the cleaner already offers.
-    /// Shown as check-first: an app's data may be settings or sessions.
+    /// Shown as check-first: an app's data may be settings or sessions. macOS's own folders are never offered.
     static func largeSupportFolders() -> [CleanItem] {
         let root = home.appending(path: "Library/Application Support")
         let known = checkFirstPlaces.map { home.appending(path: $0.path).path }
         var items: [CleanItem] = []
         for app in children(of: root) {
             let path = app.path
+            if isAppleOwned(supportFolder: app.lastPathComponent) { continue }
             // Skip folders that hold one of the fixed places, or that hold caches already offered above.
             if known.contains(where: { $0 == path || $0.hasPrefix(path + "/") }) { continue }
             let holdsCache = appCacheFolders.contains { FileManager.default.fileExists(atPath: app.appending(path: $0).path) }
@@ -239,16 +268,61 @@ enum SystemData {
         return items
     }
 
-    /// Installed apps' bundle identifiers, read from the apps in the usual folders.
-    static func installedBundleIDs() -> Set<String> {
+    /// Folders macOS itself keeps in ~/Library/Application Support (contacts, call history, iCloud Drive's file
+    /// provider, iPhone backups…). They are not an app's data the user can let go of.
+    private static let appleSupportFolders: Set<String> = [
+        "addressbook", "callhistorydb", "callhistorytransactions", "clouddocs", "cloudkit", "fileprovider",
+        "knowledge", "mobilesync", "icloud", "icdd", "accounts", "animoji", "apple", "assistantservices",
+        "biome", "contextstoreagent", "crashreporter", "dock", "dmd", "facetime", "familycircle", "homeenergyd",
+        "networkserviceproxy", "photos", "quick look", "siri", "syncservices", "ubiquity", "videosubscriptionsd",
+        "mediaanalysisd", "sharedfilelist", "spotlight", "stickers", "textunderstanding", "triald",
+    ]
+
+    /// True for macOS's own folders in Application Support: com.apple.*, and the names listed above.
+    static func isAppleOwned(supportFolder name: String) -> Bool {
+        let lower = name.lowercased()
+        return lower.hasPrefix("com.apple.") || lower.hasPrefix("group.com.apple.") || appleSupportFolders.contains(lower)
+    }
+
+    /// Installed apps' bundle identifiers (lowercased), read from the apps in the usual folders and one level of
+    /// vendor folders inside them (/Applications/Adobe Photoshop 2025/…, /Applications/Setapp/…).
+    static func installedBundleIDs(in folders: [String]? = nil) -> Set<String> {
         var ids = Set<String>()
-        let folders = ["/Applications", "/System/Applications", home.appending(path: "Applications").path, "/Applications/Utilities"]
+        let folders = folders ?? ["/Applications", "/System/Applications", home.appending(path: "Applications").path]
+        func add(_ app: URL) {
+            if let id = Bundle(url: app)?.bundleIdentifier { ids.insert(id.lowercased()) }
+        }
         for folder in folders {
-            for app in children(of: URL(fileURLWithPath: folder)) where app.pathExtension == "app" {
-                if let id = Bundle(url: app)?.bundleIdentifier { ids.insert(id.lowercased()) }
+            for entry in children(of: URL(fileURLWithPath: folder)) {
+                if entry.pathExtension == "app" { add(entry); continue }
+                guard (try? entry.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true else { continue }
+                for app in children(of: entry) where app.pathExtension == "app" { add(app) }
             }
         }
         return ids
+    }
+
+    /// The bundle identifier a Library entry is named after: lowercased, without "group.", a team ID in front
+    /// ("2BUA8C4S2C."), or a ".plist" / ".savedState" suffix.
+    static func leftoverIdentifier(_ name: String) -> String {
+        var id = name
+        // Team IDs are ten upper-case letters and digits; checked before lowercasing.
+        let parts = id.split(separator: ".", maxSplits: 1)
+        if parts.count == 2, parts[0].count == 10, parts[0].allSatisfy({ $0.isUppercase || $0.isNumber }) {
+            id = String(parts[1])
+        }
+        id = id.lowercased()
+        if id.hasPrefix("group.") { id = String(id.dropFirst(6)) }
+        for suffix in [".plist", ".savedstate"] where id.hasSuffix(suffix) { id = String(id.dropLast(suffix.count)) }
+        return id
+    }
+
+    /// True when the app a Library entry belongs to is still installed, or when Prune can't tell whose it is
+    /// (only a product name after a team ID): such entries are never offered as leftovers.
+    static func isInstalled(leftover name: String, installed: Set<String>) -> Bool {
+        let id = leftoverIdentifier(name)
+        guard id.contains(".") else { return true }
+        return installed.contains { id == $0 || id.contains($0) || $0.contains(id) }
     }
 
     /// Leftovers of apps that are no longer installed, found by their bundle identifier in the places apps
@@ -266,22 +340,15 @@ enum SystemData {
             ("Library/WebKit", tr("WebKit data")),
             ("Library/Logs", tr("Logs")),
         ]
-        // Bundle identifier from a file or folder name: drops "group.", a ".plist" or ".savedState" suffix.
-        func identifier(_ name: String) -> String {
-            var id = name.lowercased()
-            if id.hasPrefix("group.") { id = String(id.dropFirst(6)) }
-            for suffix in [".plist", ".savedstate"] where id.hasSuffix(suffix) { id = String(id.dropLast(suffix.count)) }
-            return id
-        }
         var groups: [String: [(url: URL, kind: String)]] = [:]
         for place in places {
             for entry in children(of: home.appending(path: place.folder)) {
                 let raw = entry.lastPathComponent
-                let id = identifier(raw)
+                let id = leftoverIdentifier(raw)
                 guard id.contains("."), !id.hasPrefix("com.apple."), !id.contains(".apple."),
                       !id.hasPrefix("apple.") else { continue }
                 // Still installed: the identifier, or a name that contains it, belongs to an app on this Mac.
-                if installed.contains(where: { id == $0 || id.contains($0) || $0.contains(id) }) { continue }
+                if isInstalled(leftover: raw, installed: installed) { continue }
                 groups[id, default: []].append((entry, place.kind))
             }
         }
@@ -382,17 +449,10 @@ enum SystemData {
     /// Allocated size in bytes from `du -sk`, or nil when du prints nothing. du exits non-zero when it
     /// meets a folder it may not read, but its total is still right, so the exit status is ignored.
     private static func duSize(_ path: String) -> Int64? {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/du")
-        p.arguments = ["-sk", path]
-        let out = Pipe()
-        p.standardOutput = out
-        p.standardError = FileHandle.nullDevice
-        do { try p.run() } catch { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        p.waitUntilExit()
-        let text = String(data: data, encoding: .utf8) ?? ""
-        guard let kb = text.split(whereSeparator: { $0 == "\t" || $0 == " " }).first.flatMap({ Int64($0) }) else { return nil }
+        // Bounded: a folder on a disk that stops answering must not hold up the whole scan.
+        let run = Shell.execute("/usr/bin/du", ["-sk", path], timeout: 120, captureError: false)
+        guard !run.timedOut else { return nil }
+        guard let kb = run.output.split(whereSeparator: { $0 == "\t" || $0 == " " }).first.flatMap({ Int64($0) }) else { return nil }
         return kb * 1024
     }
 }

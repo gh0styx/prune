@@ -16,6 +16,14 @@ final class KeepAwake {
     private var assertion: IOPMAssertionID = 0
     private var timer: Timer?
 
+    private init() {
+        // Timers don't count the time the Mac was asleep, so the deadline is checked again on wake.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
+                                                          queue: .main) { _ in
+            MainActor.assumeIsolated { KeepAwake.shared.expireIfDue() }
+        }
+    }
+
     static let durations: [(label: String, minutes: Int?)] = [
         ("15 minutes", 15), ("1 hour", 60), ("2 hours", 120), ("5 hours", 300), ("Until turned off", nil),
     ]
@@ -30,11 +38,20 @@ final class KeepAwake {
             guard ok == kIOReturnSuccess else { return }
         }
         isOn = true
-        timer?.invalidate()
-        timer = nil
         until = minutes.map { Date().addingTimeInterval(TimeInterval($0 * 60)) }
-        if let minutes {
-            timer = Timer.scheduledTimer(withTimeInterval: TimeInterval(minutes * 60), repeats: false) { _ in
+        schedule(from: Date())
+    }
+
+    /// Turns off when the chosen time has passed, otherwise sets the timer for what is left.
+    func expireIfDue(now: Date = Date()) {
+        guard let until else { return }
+        if until <= now { stop() } else { schedule(from: now) }
+    }
+
+    private func schedule(from now: Date) {
+        timer?.invalidate()
+        timer = until.map { end in
+            Timer.scheduledTimer(withTimeInterval: end.timeIntervalSince(now), repeats: false) { _ in
                 Task { @MainActor in KeepAwake.shared.stop() }
             }
         }
@@ -66,6 +83,15 @@ final class KeyboardCleaner {
     private var source: CFRunLoopSource?
     private var overlays: [NSWindow] = []
     private var ticker: Timer?
+
+    private init() {
+        // Never keep the keyboard locked across sleep or a switch to another user: typing a password comes next.
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+                MainActor.assumeIsolated { KeyboardCleaner.shared.unlock() }
+            }
+        }
+    }
 
     /// Whether Accessibility access is granted. Without it, opens the pane with a card to drag Prune into the list
     /// (instead of the system prompt, which only says "go to Settings").
@@ -99,13 +125,16 @@ final class KeyboardCleaner {
         isLocked = true
         remaining = Self.limit
         showOverlays()
-        ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+        let ticker = Timer(timeInterval: 1, repeats: true) { _ in
             Task { @MainActor in
                 let c = KeyboardCleaner.shared
                 c.remaining -= 1
                 if c.remaining <= 0 { c.unlock() }
             }
         }
+        // Common modes: the countdown that lifts the lock must keep running while a menu, drag or alert is open.
+        RunLoop.main.add(ticker, forMode: .common)
+        self.ticker = ticker
         return true
     }
 
@@ -269,24 +298,28 @@ final class TrashTool {
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = tr("Empty the Trash?")
-        alert.informativeText = size.map { trf("%@ will be deleted for good. This can't be undone.", Fmt.bytes($0)) }
+        let warning = size.map { trf("%@ will be deleted for good. This can't be undone.", Fmt.bytes($0)) }
             ?? tr("Everything in the Trash will be deleted for good. This can't be undone.")
+        // Finder empties every disk's Trash, while the size above is the startup disk's only.
+        alert.informativeText = warning + "\n" + tr("The Trash on connected disks is emptied too.")
         alert.alertStyle = .warning
         alert.addButton(withTitle: tr("Empty Trash"))
         alert.addButton(withTitle: tr("Cancel"))
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        if let problem = AdminTrash.finderAutomationProblem() {
-            let a = NSAlert()
-            a.messageText = problem
-            a.runModal()
-            return
-        }
         isEmptying = true
-        var info: NSDictionary?
-        // Finder empties in the background; don't wait for it here.
-        _ = NSAppleScript(source: "tell application \"Finder\" to ignoring application responses\nempty trash\nend ignoring")?
-            .executeAndReturnError(&info)
         Task {
+            let problem = await Task.detached { AdminTrash.finderAutomationProblem() }.value
+            if let problem {
+                isEmptying = false
+                let a = NSAlert()
+                a.messageText = problem
+                a.runModal()
+                return
+            }
+            var info: NSDictionary?
+            // Finder empties in the background; don't wait for it here.
+            _ = NSAppleScript(source: "tell application \"Finder\" to ignoring application responses\nempty trash\nend ignoring")?
+                .executeAndReturnError(&info)
             for _ in 0..<30 {
                 try? await Task.sleep(for: .seconds(1))
                 let r = await Task.detached { TrashTool.measure() }.value
@@ -309,14 +342,36 @@ final class EjectTool {
     private(set) var isEjecting = false
     private(set) var failed: [String] = []
 
+    /// Lists the disks off the main thread, with a time limit: a stuck network share must not freeze the menu.
     func refresh() {
+        guard !isListing else { return }
+        isListing = true
+        Task {
+            let found = await Bounded.run(timeout: 5) { Self.ejectable() }
+            isListing = false
+            guard let found else { return }
+            disks = found
+            failed = Self.stillBusy(failed, mounted: disks)
+        }
+    }
+
+    @ObservationIgnored private var isListing = false
+
+    nonisolated static func ejectable() -> [URL] {
         let keys: [URLResourceKey] = [.volumeIsEjectableKey, .volumeIsRemovableKey, .volumeIsInternalKey, .volumeIsRootFileSystemKey]
         let urls = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: keys, options: [.skipHiddenVolumes]) ?? []
-        disks = urls.filter { url in
+        return urls.filter { url in
             guard let v = try? url.resourceValues(forKeys: Set(keys)), v.volumeIsRootFileSystem != true,
                   !url.path.hasPrefix("/System/Volumes") else { return false }
             return v.volumeIsEjectable == true || v.volumeIsRemovable == true || v.volumeIsInternal == false
         }
+    }
+
+    /// Failures worth reporting: disks that are still there. Ejecting one partition takes its whole device
+    /// with it, so the call for a sibling partition fails although that disk is gone.
+    nonisolated static func stillBusy(_ failed: [String], mounted: [URL]) -> [String] {
+        let names = Set(mounted.map(\.lastPathComponent))
+        return failed.filter(names.contains)
     }
 
     func ejectAll() {

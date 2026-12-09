@@ -36,7 +36,7 @@ struct SettingRow<Control: View>: View {
                 }
             }
             Spacer(minLength: 12)
-            control
+            control.environment(\.settingTitle, tr(title))
         }
         .padding(.vertical, 12)
     }
@@ -135,7 +135,15 @@ struct MenuPicker<T: Hashable>: View {
 
 struct Switch: View {
     @Binding var isOn: Bool
+    /// What VoiceOver calls the switch; a switch in a settings row takes the row's title.
+    var label: String? = nil
+    @Environment(\.settingTitle) private var rowTitle
     var body: some View {
         Toggle("", isOn: $isOn).toggleStyle(.switch).controlSize(.small).labelsHidden().tint(Theme.blue)
+            .accessibilityLabel(label ?? rowTitle)
     }
+}
+
+extension EnvironmentValues {
+    @Entry var settingTitle = ""
 }

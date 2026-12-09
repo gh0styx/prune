@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What a scan was asked for while permissions were missing.
-enum GatedAction { case scan, map, ruleReview(UUID) }
+enum GatedAction { case scan, map, largeFiles, ruleReview(UUID) }
 
 /// Everything the scans need from macOS. Full Disk Access also covers Documents, Desktop,
 /// Downloads, Mail and Messages, so it is the only one to check.
@@ -56,7 +56,7 @@ struct PermissionGate: View {
                     .buttonStyle(.secondary)
                     .keyboardShortcut(.cancelAction)
                 if granted {
-                    Button("Start scan") { store.resumeGatedAction() }
+                    Button("Continue") { store.resumeGatedAction() }
                         .buttonStyle(.primary)
                         .keyboardShortcut(.defaultAction)
                 } else {

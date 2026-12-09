@@ -12,6 +12,9 @@ struct Options {
     var photos = false              // duplicates: similar photos too
     var keep = KeepRule.largest     // duplicates: which copy stays
     var json = false                // history: JSON output
+    var items = false               // history: list each entry's items
+    var due = false                 // rules run: only rules that are due
+    var dryRun = false              // restore, rules run: show the plan only, even with --yes
     var top = 15
     var limit = 20
     var path: String? = nil         // analyze: folder to look in
@@ -19,7 +22,7 @@ struct Options {
     var version = false
 
     static let commands = ["scan", "clean", "purge", "analyze", "duplicates", "uninstall", "status", "history", "optimize",
-                           "login-items", "security", "servers", "ignore"]
+                           "login-items", "security", "servers", "ignore", "rules"]
 
     static func parse(_ args: [String]) -> Options {
         var o = Options()
@@ -35,7 +38,9 @@ struct Options {
             case "-h", "--help", "help": o.help = true
             case "--version", "-V": o.version = true
             case "--yes", "-y": o.yes = true
-            case "--dry-run": o.yes = false
+            case "--dry-run": o.yes = false; o.dryRun = true
+            case "--items": o.items = true
+            case "--due": o.due = true
             case "--all": o.all = true
             case "--stale": o.stale = true
             case "--list", "-l": o.list = true
@@ -46,8 +51,12 @@ struct Options {
                 o.keep = rule
             case "--json": o.json = true
             case "--root": o.roots.append(URL(fileURLWithPath: (value(a) as NSString).expandingTildeInPath))
-            case "--top": o.top = Int(value(a)) ?? 15
-            case "--limit": o.limit = Int(value(a)) ?? 20
+            case "--top":
+                guard let top = Int(value(a)), top > 0 else { fail("--top must be a positive integer", code: 2) }
+                o.top = top
+            case "--limit":
+                guard let limit = Int(value(a)), limit > 0 else { fail("--limit must be a positive integer", code: 2) }
+                o.limit = limit
             case "--path": o.path = value(a)
             default:
                 if a.hasPrefix("-") { fail("unknown option \(a). Run prune --help.") }
@@ -55,6 +64,7 @@ struct Options {
             }
             i += 1
         }
+        if o.dryRun { o.yes = false }   // --dry-run wins over --yes, whatever the order
         return o
     }
 }
@@ -64,7 +74,7 @@ enum Groups {
     static let table: [(name: String, cats: [CategoryID], about: String)] = [
         ("projects", [.nodeModules, .buildArtifacts], "node_modules and build folders in your projects"),
         ("xcode", [.xcode], "DerivedData, device support, archives, simulator caches"),
-        ("docker", [.docker], "unused images, build cache (containers and volumes are kept)"),
+        ("docker", [.docker], "unused images, build cache, stopped containers, unused anonymous volumes (removed for good)"),
         ("packages", [.packageCaches], "npm, pnpm, Yarn, pip, Homebrew, Cargo, Gradle and more"),
         ("caches", [.appCaches], "caches apps rebuild on their own"),
         ("messengers", [.messengerCaches], "photos and files kept by messengers"),
@@ -72,6 +82,8 @@ enum Groups {
         ("downloads", [.downloads], "installers and old files in Downloads"),
         ("backups", [.iosBackups], "local iPhone and iPad backups"),
         ("mail", [.mailAttachments], "attachments Mail saved to disk"),
+        ("messages", [.messageAttachments], "Messages attachments (size only; review in Finder)"),
+        ("installers", [.macosInstallers], "Install macOS apps in Applications"),
         ("system", [.systemData], "Time Machine snapshots and Group Container caches; VM disks and logs shown with size only"),
     ]
 

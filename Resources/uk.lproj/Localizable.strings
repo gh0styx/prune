@@ -1,6 +1,5 @@
 /* Ukrainian UI strings for Prune. Keys are the English text. */
 
-" so far" = " наразі";
 "%@ can be cleaned" = "Можна звільнити %@";
 "%@ found" = "знайдено: %@";
 "%@ free" = "вільно %@";
@@ -35,7 +34,6 @@
 "Anything outside your home folder, except whole apps in /Applications, is refused." = "Prune не чіпає нічого за межами вашої домашньої теки, окрім цілих програм у /Applications.";
 "App" = "Програма";
 "App caches" = "Кеші програм";
-"App caches, logs and package manager leftovers." = "Кеші програм, журнали та залишки менеджерів пакетів.";
 "Appearance" = "Оформлення";
 "Applications" = "Програми";
 "Apps" = "Програми";
@@ -75,7 +73,6 @@
 "DerivedData, archives, device support files, simulator caches." = "DerivedData, архіви, файли підтримки пристроїв, кеші симуляторів.";
 "Dev" = "Розробка";
 "Developer" = "Для розробників";
-"Developer clutter" = "Сміття розробника";
 "Developer mode" = "Режим розробника";
 "Disk image" = "Образ диска";
 "Disk map" = "Карта диска";
@@ -84,13 +81,11 @@
 "Docker isn't running" = "Docker не запущено";
 "Document" = "Документ";
 "Downloads" = "Завантаження";
-"Every folder by size, plus your largest files." = "Усі папки за розміром і найбільші файли.";
 "Every project is active. Nice." = "Усі проєкти в роботі. Чудово.";
 "Everything Prune has removed." = "Усе, що видалив Prune.";
 "Everything goes to the Trash" = "Усе переміщується до Кошика";
 "Everything, plus node_modules, build output, Xcode, Docker and package caches." = "Усе те саме, плюс node_modules, збірки, Xcode, Docker і кеші пакетів.";
 "File" = "Файл";
-"Files go to the Trash and can be put back. Docker items are pruned with the docker CLI and can't be restored." = "Файли потраплять до Кошика, їх можна повернути. Дані Docker видаляються командою docker, їх не відновити.";
 "Files go to the Trash, so you can always put them back." = "Файли потрапляють до Кошика, тож їх завжди можна повернути.";
 "Files over %lld MB in your home folder. Not junk by default, so look before you remove." = "Файли понад %lld МБ у вашій домашній теці. Це не сміття, тож перегляньте їх перед видаленням.";
 "Filter apps" = "Пошук програм";
@@ -98,7 +93,6 @@
 "Find gigabytes hiding in dependencies, build output and caches." = "Знайдіть гігабайти, що ховаються в залежностях, збірках і кешах.";
 "Finding large files" = "Шукаю великі файли";
 "Folder" = "Тека";
-"Folder " = "Тека";
 "Found" = "Знайдено";
 "Found %@ you can clean." = "Знайдено %@, які можна звільнити.";
 "Free %@" = "Звільнити %@";
@@ -111,7 +105,6 @@
 "GB" = "ГБ";
 "General" = "Основні";
 "Get started" = "Почати";
-"Grant Full Disk Access to include Mail, Messages and other protected folders in the map." = "Надайте повний доступ до диска, щоб карта враховувала Пошту, Повідомлення та інші захищені теки.";
 "Granted" = "Надано";
 "Granted. Prune can see everything in your home folder." = "Надано. Prune бачить усе у вашій домашній теці.";
 "Help" = "Довідка";
@@ -127,11 +120,9 @@
 "Installer" = "Інсталятор";
 "Installers you already used and files untouched for 90+ days." = "Інсталятори, які ви вже використали, і файли, яких не відкривали понад 90 днів.";
 "Interface language" = "Мова інтерфейсу";
-"Junk & caches" = "Сміття та кеші";
 "KB" = "КБ";
 "Language" = "Мова";
 "Large files" = "Великі файли";
-"Large files come from the disk map" = "Великі файли знаходяться разом із картою диска";
 "Large files start at" = "Великий файл — від";
 "Largest files" = "Найбільші файли";
 "Last activity" = "Активність";
@@ -156,7 +147,6 @@
 "Move %@ to Trash?" = "Перемістити %@ до Кошика?";
 "Move to Trash" = "До Кошика";
 "Move to Trash…" = "Перемістити до Кошика…";
-"Moving to Trash…" = "Переміщую до Кошика…";
 "Name" = "Назва";
 "Never Show This" = "Більше не показувати";
 "Never opened" = "Жодного разу не відкривалося";
@@ -195,7 +185,6 @@
 "Prune never deletes files for good. Docker prune is the only exception and always asks first." = "Prune ніколи не видаляє файли назавжди. Виняток — очищення Docker, і Prune завжди питає перед ним.";
 "Prune reads file sizes only. Nothing is removed until you choose." = "Prune лише читає розміри файлів. Нічого не видаляється, доки ви не вирішите.";
 "Prune will look for projects inside it." = "Prune шукатиме проєкти всередині неї.";
-"Pruned" = "Видалено Docker";
 "Puppeteer browsers" = "Браузери Puppeteer";
 "Put back" = "Повернути";
 "Quit" = "Вийти";
@@ -205,7 +194,6 @@
 "Refresh" = "Оновити";
 "Remind me to clean" = "Нагадувати про очищення";
 "Remove apps together with the files they leave in your Library." = "Видаляйте програми разом із даними, які вони залишають у вашій Бібліотеці.";
-"Rescan" = "Перевірити знову";
 "Rescan now" = "Перевірити зараз";
 "Restart" = "Перезапустити";
 "Restart Prune to switch the language." = "Перезапустіть Prune, щоб змінити мову.";
@@ -218,11 +206,9 @@
 "Safe items are pre-selected. Everything else waits for your call." = "Безпечні елементи вже позначені. Решта — на ваш розсуд.";
 "Safety" = "Безпека";
 "Scan" = "Перевірити";
-"Scan Again" = "Перевірити знову";
 "Scan again" = "Перевірити знову";
 "Scan automatically when Prune opens" = "Перевіряти автоматично під час запуску Prune";
 "Scan finished" = "Перевірку завершено";
-"Scan my Mac" = "Перевірити Mac";
 "Scan results, scheduled reminders and a warning when the disk is almost full." = "Результати перевірки, нагадування та попередження, коли диск майже заповнено.";
 "Scan, review, clean" = "Перевірка, вибір, очищення";
 "Scanning" = "Перевірка";
@@ -248,7 +234,6 @@
 "Simulator caches" = "Кеші симуляторів";
 "Size" = "Розмір";
 "Small items" = "Дрібні файли";
-"Some folders are hidden from Prune" = "Частину тек приховано від Prune";
 "Space" = "Карта диска";
 "Stale" = "Занедбаний";
 "Stale projects" = "Занедбані проєкти";
@@ -290,7 +275,8 @@
 "What do you use your Mac for?" = "Для чого ви використовуєте Mac?";
 "Xcode" = "Xcode";
 "Xcode cache" = "Кеш Xcode";
-"You can put anything back from the Trash." = "З Кошика можна повернути будь-що.";
+"Items moved to the Trash can be restored from History." = "Те, що потрапило до Кошика, можна повернути з Історії.";
+"Cleaning…" = "Очищення…";
 "Your disk is almost full" = "Диск майже заповнено";
 "Your setup" = "Налаштування";
 "and %lld more" = "і ще %lld";
@@ -300,21 +286,16 @@
 "iPhone backups" = "Копії iPhone";
 "in the Trash" = "у Кошику";
 "just now" = "щойно";
-"macOS hides some folders from apps. Full Disk Access gives Prune a complete map. It is optional, and you can change it later." = "macOS приховує частину тек від програм. Повний доступ до диска дає Prune повну картину. Це не обов'язково, і це можна змінити пізніше.";
 "macOS may also ask about Documents, Desktop and Downloads during the first scan. Allow them so your projects and files are included." = "Під час першої перевірки macOS може запитати про «Документи», «Робочий стіл» і «Завантаження». Дозвольте доступ, щоб ваші проєкти й файли теж враховувалися.";
 "modified %@" = "змінено %@";
 "node_modules" = "node_modules";
-"node_modules, build output, Xcode and Docker." = "node_modules, збірки, Xcode і Docker.";
 "not installed" = "не встановлено";
 "not running" = "не запущено";
 "npm, pnpm, Yarn, Bun, pip, uv, Homebrew, Cargo, Gradle." = "npm, pnpm, Yarn, Bun, pip, uv, Homebrew, Cargo, Gradle.";
-"of %@" = "з %@";
-"or press ⌘R" = "або натисніть ⌘R";
 "pnpm cache" = "Кеш pnpm";
 "pnpm store" = "Сховище pnpm";
 "Drag Prune into Applications" = "Перетягніть Prune до «Програм»";
 "Then open it from Launchpad or Spotlight." = "Потім відкрийте його з Launchpad або через Spotlight.";
-"First launch: right-click Prune › Open, or System Settings › Privacy & Security › Open Anyway." = "Якщо не відкривається: клацніть Prune правою кнопкою › «Відкрити» або Системні параметри › Конфіденційність і безпека › «Все одно відкрити».";
 "Dev servers" = "Dev-сервери";
 "Local servers and processes listening on ports. Stop the ones you forgot." = "Локальні сервери та процеси, що слухають порти. Зупиніть ті, про які забули.";
 "All listening apps" = "Усі програми, що слухають порти";
@@ -360,9 +341,6 @@
 "No scan yet" = "Перевірки ще не було";
 "used" = "зайнято";
 "%lld · %@" = "%lld · %@";
-"~10 sec" = "~10 сек";
-"~1 min" = "~1 хв";
-"Caches, logs, downloads and other junk." = "Кеші, журнали, завантаження та інше сміття.";
 "Checks caches and junk in seconds. The disk map is on the Space page." = "Перевіряє кеші та сміття за лічені секунди. Карта диска — на сторінці «Карта диска».";
 
 /* Maintenance & Login items */
@@ -486,11 +464,8 @@
 "Start scan" = "Почати перевірку";
 "Check for Updates…" = "Перевірити оновлення…";
 "Messenger caches" = "Кеш месенджерів";
-"Photos, videos and files kept by messengers. They download again when you open a chat." = "Фото, відео та файли, які зберегли месенджери. Вони завантажаться знову, коли ви відкриєте чат.";
 "Media" = "Медіа";
 "Animations" = "Анімації";
-"Media will download again" = "Медіа завантажаться знову";
-"Photos, videos and files come back from the server when you open a chat. Quit Telegram before cleaning. Media from secret chats can't be restored. Messages and your account are not touched." = "Фото, відео та файли повернуться з сервера, коли ви відкриєте чат. Перед очищенням закрийте Telegram. Медіа з секретних чатів відновити не можна. Повідомлення й акаунт не змінюються.";
 "Keep only this copy" = "Залишити лише цю копію";
 "Keeps %@ · moves %lld to Trash" = "Залишимо %@ · до Кошика: %lld";
 "Keeps %lld copies · moves %lld to Trash" = "Залишимо копій: %lld · до Кошика: %lld";
@@ -521,10 +496,11 @@
 /* Failed removals (Prune 0.2) */
 "Needs an administrator. Run in Terminal: %@" = "Потрібні права адміністратора. Виконайте в Терміналі: %@";
 "command exited with code %lld" = "команда завершилася з кодом %lld";
+"Docker context changed or is unavailable." = "Контекст Docker змінився або недоступний.";
+"Scan again before cleaning Docker." = "Перед очищенням Docker запустіть сканування ще раз.";
 "Not removed: %@ — %@" = "Не видалено: %@ — %@";
 "Prune only reports this. It is not removed." = "Prune лише показує цей пункт. Він не видаляється.";
 "Outside the folders Prune cleans." = "Поза папками, які Prune чистить.";
-"Prune has no permission for this folder. Remove it by hand in Finder." = "Prune не має прав на цю папку. Видаліть її вручну у Finder.";
 "Not removed" = "Не видалено";
 "%@ not counted" = "%@ не враховується";
 "Shown for information. Prune does not remove these, so they are not in the reclaimable total." = "Лише для інформації. Prune це не видаляє, тому в суму «можна звільнити» не входить.";
@@ -532,26 +508,15 @@
 "%@ free now" = "вільно %@";
 "Trash" = "Кошик";
 "Prune only reports this. It is not removed. Click to show it in Finder." = "Prune лише показує це і не видаляє. Натисніть, щоб показати у Finder.";
-"Scan anyway" = "Все одно сканувати";
-"A scan needs Full Disk Access. Without it macOS hides Mail, Messages, Safari data and some caches. You can scan anyway, and the results will say they are incomplete." = "Для сканування потрібен повний доступ до диска. Без нього macOS приховує дані Пошти, Повідомлень, Safari і частину кешів. Можна сканувати й без нього, тоді результат буде позначено як неповний.";
 "Needs an administrator to remove." = "Для видалення потрібні права адміністратора.";
 "Prune will ask for your administrator password to try again." = "Prune запитає пароль адміністратора й спробує ще раз.";
 "Administrator access was not granted." = "Доступ адміністратора не надано.";
 "macOS protects this app's data, so even an administrator can't move it." = "macOS захищає дані цього застосунку, тож навіть адміністратор не може їх перемістити.";
 "Allow Prune in System Settings → Privacy & Security → App Management, or quit the app and try again." = "Дозвольте Prune у Системних параметрах → Конфіденційність і безпека → Керування застосунками, або закрийте застосунок і спробуйте знову.";
-"Not removed" = "Не видалено";
 
-"Prune needs your permission to move these items to the Trash." = "Prune потрібен ваш дозвіл, щоб перемістити ці елементи до Кошика.";
-"Allow Prune's helper in System Settings → General → Login Items, then clean again." = "Дозвольте помічника Prune у Системних параметрах → Основні → Об’єкти входу, потім очистіть знову.";
 "Select it again and clean to confirm with Touch ID or your password." = "Виберіть його знову й очистьте, щоб підтвердити Touch ID або паролем.";
-"No answer from the helper." = "Помічник не повернув відповіді.";
 "App Management" = "Керування застосунками";
 "Lets Prune move protected apps and app data. Finder does this with Touch ID, so this is usually not needed." = "Дозволяє Prune переносити захищені застосунки та їхні дані. Finder робить це з Touch ID, тому зазвичай це не потрібно.";
-"Touch ID for protected items" = "Touch ID для захищених об’єктів";
-"On. macOS asks for Touch ID when Prune needs to move something Finder does not move." = "Увімкнено. macOS запитає Touch ID, коли Prune потрібно перенести те, що Finder не переносить.";
-"Turn Prune on in System Settings → General → Login Items." = "Увімкніть Prune у Системних параметрах → Основні → Об’єкти входу.";
-"Set up the first time it is needed. macOS then asks you to turn it on." = "Налаштується, коли буде потрібно. Потім macOS попросить увімкнути його.";
-"Open Login Items" = "Відкрити об’єкти входу";
 "Open App Management" = "Відкрити керування застосунками";
 "On" = "Увімк.";
 "VM images" = "Образи ВМ";
@@ -591,8 +556,6 @@
 
 /* Menu bar quick tools */
 "Keep awake" = "Не засинати";
-"Clean keyboard" = "Чищення клавіатури";
-"Lock keys to wipe" = "Заблокувати для чищення";
 "Until %@" = "До %@";
 "15 minutes" = "15 хвилин";
 "1 hour" = "1 година";
@@ -610,24 +573,16 @@
 "Memory" = "Пам'ять";
 "Disk" = "Диск";
 "%lld cores" = "ядер: %lld";
-"Free memory" = "Звільнити пам'ять";
 "Freeing…" = "Звільняю…";
 "Failed" = "Не вдалося";
-"%@ of %@ used" = "зайнято %@ з %@";
 "Empty Trash" = "Очистити Кошик";
 "Empty" = "Порожньо";
 "Emptying…" = "Очищаю…";
-"Delete for good" = "Видалити назавжди";
 "Empty the Trash?" = "Очистити Кошик?";
 "%@ will be deleted for good. This can't be undone." = "%@ буде видалено назавжди. Це не можна скасувати.";
 "Everything in the Trash will be deleted for good. This can't be undone." = "Усе в Кошику буде видалено назавжди. Це не можна скасувати.";
-"Eject disks" = "Вийняти диски";
 "Ejecting…" = "Виймаю…";
 "Busy: %@" = "Зайнятий: %@";
-"%lld disks" = "дисків: %lld";
-"Menu bar panel" = "Панель у рядку меню";
-"CPU and memory" = "ЦП і пам'ять";
-"Rings for CPU, memory and disk at the top of the panel." = "Кільця ЦП, пам'яті та диска вгорі панелі.";
 "Stops the Mac and display from sleeping, with an optional timer." = "Не дає Mac і дисплею заснути, можна з таймером.";
 "Locks the keyboard while you wipe it. Needs Accessibility access." = "Блокує клавіатуру, поки ви її протираєте. Потрібен дозвіл в «Універсальному доступі».";
 "Shows the Trash size and empties it after you confirm." = "Показує розмір Кошика та очищає його після підтвердження.";
@@ -639,9 +594,6 @@
 "Empty · %@" = "Очистити · %@";
 "Eject %@" = "Вийняти «%@»";
 "Eject all %lld" = "Вийняти всі (%lld)";
-"Menu bar: rings" = "Рядок меню: кільця";
-"Menu bar: summary" = "Рядок меню: зведення";
-"Menu bar: quick tools" = "Рядок меню: швидкі дії";
 "Processor load, updated every 2 seconds while the panel is open." = "Завантаження процесора, оновлюється кожні 2 секунди, поки панель відкрита.";
 "Memory in use, counted the way Activity Monitor does." = "Зайнята пам'ять — так само, як рахує Моніторинг системи.";
 "Startup disk space. Shown as one large gauge when the other rings are off." = "Місце на завантажувальному диску. Якщо інші кільця вимкнено, показується однією великою шкалою.";
@@ -781,3 +733,48 @@
 "Open in Finder" = "Відкрити у Finder";
 "Info only" = "Лише розмір";
 "Prune isn't allowed to control Finder. Turn it on in System Settings → Privacy & Security → Automation." = "Prune не має дозволу керувати Finder. Увімкніть це в Системних налаштуваннях → Конфіденційність і безпека → Автоматизація.";
+
+/* History: undo that is not always possible */
+"Disk not connected" = "Диск не підключено";
+"In Trash · put back in Finder" = "У Кошику · повернути через Finder";
+"Removed for good" = "Видалено назавжди";
+"The disk with this Trash is not connected. Connect it to put the item back." = "Диск із цим Кошиком не підключено. Підключіть його, щоб повернути об’єкт.";
+"Cleaned by an older Prune. Put it back here, or delete it from the Trash in Finder." = "Очищено старішою версією Prune. Повернути можна тут, а видалити з Кошика — у Finder.";
+"Prune can't tell which item in the Trash this is. Put it back from the Trash in Finder." = "Prune не може визначити, який об’єкт у Кошику цей. Поверніть його з Кошика у Finder.";
+"Removed by a command (Docker, Time Machine). It can't be put back." = "Видалено командою (Docker, Time Machine). Повернути не можна.";
+"%@ removed for good" = "%@ видалено назавжди";
+"%lld to put back in Finder" = "повернути лише через Finder: %lld";
+"Remove %@?" = "Видалити %@?";
+"Remove" = "Видалити";
+"These are removed by a command (Docker, Time Machine) and can't be put back." = "Це видаляється командою (Docker, Time Machine), повернути не вийде.";
+"Files go to the Trash and can be put back. Docker data and Time Machine snapshots are removed by a command and can't be put back." = "Файли потраплять до Кошика, їх можна повернути. Дані Docker і знімки Time Machine видаляються командою, їх не повернути.";
+
+/* Item kinds, system data names, accessibility labels */
+"Share" = "Частка";
+"Select all" = "Вибрати все";
+"Show details" = "Показати подробиці";
+"Hide details" = "Сховати подробиці";
+"Remove folder" = "Прибрати папку";
+"The Trash on connected disks is emptied too." = "Кошики на підключених дисках теж буде очищено.";
+"AI models" = "ШІ-моделі";
+"App cache" = "Кеш застосунку";
+"Group Container cache" = "Кеш Group Container";
+"Browser code-sign clone" = "Копія браузера для перевірки підпису";
+"snapshot" = "знімок";
+"images" = "образи";
+"build cache" = "кеш збірки";
+"containers" = "контейнери";
+"volumes" = "томи";
+"VM disk" = "Диск віртуальної машини";
+"OrbStack data" = "Дані OrbStack";
+"OrbStack files" = "Файли OrbStack";
+"Parallels VMs" = "Віртуальні машини Parallels";
+"UTM VMs" = "Віртуальні машини UTM";
+"VirtualBox VMs" = "Віртуальні машини VirtualBox";
+"VMware Fusion VMs" = "Віртуальні машини VMware Fusion";
+"macOS update leftovers" = "Залишки оновлень macOS";
+"Software Update" = "Оновлення ПЗ";
+"System caches" = "Системні кеші";
+"System temp" = "Тимчасові файли системи";
+
+"Stopped after %lld seconds" = "Зупинено через %lld с";

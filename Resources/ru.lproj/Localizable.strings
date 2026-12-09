@@ -1,6 +1,5 @@
 /* Russian UI strings for Prune. Keys are the English text. */
 
-" so far" = " на данный момент";
 "%@ can be cleaned" = "Можно освободить %@";
 "%@ found" = "найдено: %@";
 "%@ free" = "свободно %@";
@@ -35,7 +34,6 @@
 "Anything outside your home folder, except whole apps in /Applications, is refused." = "Всё за пределами вашей папки, кроме приложений в /Applications, Prune не трогает.";
 "App" = "Приложение";
 "App caches" = "Кэши приложений";
-"App caches, logs and package manager leftovers." = "Кэши приложений, журналы и остатки пакетных менеджеров.";
 "Appearance" = "Оформление";
 "Applications" = "Программы";
 "Apps" = "Приложения";
@@ -75,7 +73,6 @@
 "DerivedData, archives, device support files, simulator caches." = "DerivedData, архивы, файлы поддержки устройств, кэши симуляторов.";
 "Dev" = "Разработка";
 "Developer" = "Для разработчиков";
-"Developer clutter" = "Хлам разработчика";
 "Developer mode" = "Режим разработчика";
 "Disk image" = "Образ диска";
 "Disk map" = "Карта диска";
@@ -84,13 +81,11 @@
 "Docker isn't running" = "Docker не запущен";
 "Document" = "Документ";
 "Downloads" = "Загрузки";
-"Every folder by size, plus your largest files." = "Все папки по размеру и самые большие файлы.";
 "Every project is active. Nice." = "Все проекты в работе. Отлично.";
 "Everything Prune has removed." = "Всё, что удалил Prune.";
 "Everything goes to the Trash" = "Всё уходит в Корзину";
 "Everything, plus node_modules, build output, Xcode, Docker and package caches." = "Всё то же, плюс node_modules, сборки, Xcode, Docker и кэши пакетов.";
 "File" = "Файл";
-"Files go to the Trash and can be put back. Docker items are pruned with the docker CLI and can't be restored." = "Файлы попадут в Корзину, их можно вернуть. Данные Docker удаляются командой docker, их не вернуть.";
 "Files go to the Trash, so you can always put them back." = "Файлы попадают в Корзину, так что их всегда можно вернуть.";
 "Files over %lld MB in your home folder. Not junk by default, so look before you remove." = "Файлы больше %lld МБ в вашей папке. Это не мусор, поэтому посмотрите, прежде чем удалять.";
 "Filter apps" = "Поиск приложений";
@@ -98,7 +93,6 @@
 "Find gigabytes hiding in dependencies, build output and caches." = "Найдите гигабайты, спрятанные в зависимостях, сборках и кэшах.";
 "Finding large files" = "Ищу большие файлы";
 "Folder" = "Папка";
-"Folder " = "Папка";
 "Found" = "Найдено";
 "Found %@ you can clean." = "Найдено %@, которые можно освободить.";
 "Free %@" = "Освободить %@";
@@ -111,7 +105,6 @@
 "GB" = "ГБ";
 "General" = "Основные";
 "Get started" = "Начать";
-"Grant Full Disk Access to include Mail, Messages and other protected folders in the map." = "Дайте полный доступ к диску, чтобы карта учитывала Почту, Сообщения и другие защищённые папки.";
 "Granted" = "Разрешено";
 "Granted. Prune can see everything in your home folder." = "Разрешено. Prune видит всё в вашей папке.";
 "Help" = "Справка";
@@ -127,11 +120,9 @@
 "Installer" = "Установщик";
 "Installers you already used and files untouched for 90+ days." = "Установщики и файлы, которые не открывали больше 90 дней.";
 "Interface language" = "Язык интерфейса";
-"Junk & caches" = "Мусор и кэши";
 "KB" = "КБ";
 "Language" = "Язык";
 "Large files" = "Большие файлы";
-"Large files come from the disk map" = "Большие файлы находятся вместе с картой диска";
 "Large files start at" = "Большой файл — от";
 "Largest files" = "Самые большие файлы";
 "Last activity" = "Активность";
@@ -156,7 +147,6 @@
 "Move %@ to Trash?" = "Переместить %@ в Корзину?";
 "Move to Trash" = "В Корзину";
 "Move to Trash…" = "Переместить в Корзину…";
-"Moving to Trash…" = "Перемещаю в Корзину…";
 "Name" = "Название";
 "Never Show This" = "Больше не показывать";
 "Never opened" = "Ни разу не открывалось";
@@ -195,7 +185,6 @@
 "Prune never deletes files for good. Docker prune is the only exception and always asks first." = "Prune не удаляет файлы навсегда. Исключение — очистка Docker, и Prune всегда спрашивает перед ней.";
 "Prune reads file sizes only. Nothing is removed until you choose." = "Prune только смотрит размеры файлов. Ничего не удаляется без вашего решения.";
 "Prune will look for projects inside it." = "Prune будет искать проекты внутри неё.";
-"Pruned" = "Удалено Docker";
 "Puppeteer browsers" = "Браузеры Puppeteer";
 "Put back" = "Вернуть";
 "Quit" = "Выйти";
@@ -205,7 +194,6 @@
 "Refresh" = "Обновить";
 "Remind me to clean" = "Напоминать об очистке";
 "Remove apps together with the files they leave in your Library." = "Удаляйте приложения вместе с данными, которые они оставляют в Библиотеке.";
-"Rescan" = "Проверить снова";
 "Rescan now" = "Проверить сейчас";
 "Restart" = "Перезапустить";
 "Restart Prune to switch the language." = "Перезапустите Prune, чтобы сменить язык.";
@@ -218,11 +206,9 @@
 "Safe items are pre-selected. Everything else waits for your call." = "Безопасное уже отмечено. Остальное — на ваше усмотрение.";
 "Safety" = "Безопасность";
 "Scan" = "Проверить";
-"Scan Again" = "Проверить снова";
 "Scan again" = "Проверить снова";
 "Scan automatically when Prune opens" = "Проверять автоматически при запуске";
 "Scan finished" = "Проверка завершена";
-"Scan my Mac" = "Проверить Mac";
 "Scan results, scheduled reminders and a warning when the disk is almost full." = "Результаты проверки, напоминания и предупреждение, когда диск почти заполнен.";
 "Scan, review, clean" = "Проверка, выбор, очистка";
 "Scanning" = "Проверка";
@@ -248,7 +234,6 @@
 "Simulator caches" = "Кэши симуляторов";
 "Size" = "Размер";
 "Small items" = "Мелкие файлы";
-"Some folders are hidden from Prune" = "Часть папок скрыта от Prune";
 "Space" = "Карта диска";
 "Stale" = "Заброшен";
 "Stale projects" = "Заброшенные проекты";
@@ -290,7 +275,8 @@
 "What do you use your Mac for?" = "Для чего вы используете Mac?";
 "Xcode" = "Xcode";
 "Xcode cache" = "Кэш Xcode";
-"You can put anything back from the Trash." = "Из Корзины всё можно вернуть.";
+"Items moved to the Trash can be restored from History." = "То, что попало в Корзину, можно вернуть из Истории.";
+"Cleaning…" = "Очистка…";
 "Your disk is almost full" = "Диск почти заполнен";
 "Your setup" = "Настройка";
 "and %lld more" = "и ещё %lld";
@@ -300,21 +286,16 @@
 "iPhone backups" = "Копии iPhone";
 "in the Trash" = "в Корзине";
 "just now" = "только что";
-"macOS hides some folders from apps. Full Disk Access gives Prune a complete map. It is optional, and you can change it later." = "macOS скрывает часть папок от приложений. Полный доступ к диску даёт Prune полную картину. Это необязательно, и это можно изменить позже.";
 "macOS may also ask about Documents, Desktop and Downloads during the first scan. Allow them so your projects and files are included." = "При первой проверке macOS может спросить про Документы, Рабочий стол и Загрузки. Разрешите, чтобы ваши файлы тоже учитывались.";
 "modified %@" = "изменён %@";
 "node_modules" = "node_modules";
-"node_modules, build output, Xcode and Docker." = "node_modules, сборки, Xcode и Docker.";
 "not installed" = "не установлен";
 "not running" = "не запущен";
 "npm, pnpm, Yarn, Bun, pip, uv, Homebrew, Cargo, Gradle." = "npm, pnpm, Yarn, Bun, pip, uv, Homebrew, Cargo, Gradle.";
-"of %@" = "из %@";
-"or press ⌘R" = "или нажмите ⌘R";
 "pnpm cache" = "Кэш pnpm";
 "pnpm store" = "Хранилище pnpm";
 "Drag Prune into Applications" = "Перетащите Prune в «Программы»";
 "Then open it from Launchpad or Spotlight." = "Потом откройте его из Launchpad или через Spotlight.";
-"First launch: right-click Prune › Open, or System Settings › Privacy & Security › Open Anyway." = "Если не открывается: правый клик по Prune › «Открыть» или Настройки › Конфиденциальность › «Всё равно открыть».";
 "Dev servers" = "Dev-серверы";
 "Local servers and processes listening on ports. Stop the ones you forgot." = "Локальные серверы и процессы, слушающие порты. Остановите те, о которых забыли.";
 "All listening apps" = "Все слушающие приложения";
@@ -360,9 +341,6 @@
 "No scan yet" = "Проверки ещё не было";
 "used" = "занято";
 "%lld · %@" = "%lld · %@";
-"~10 sec" = "~10 сек";
-"~1 min" = "~1 мин";
-"Caches, logs, downloads and other junk." = "Кэши, журналы, загрузки и другой мусор.";
 "Checks caches and junk in seconds. The disk map is on the Space page." = "Проверяет кэши и мусор за секунды. Карта диска — на её вкладке.";
 
 /* Maintenance & Login items */
@@ -460,7 +438,7 @@
 "Apple's built-in malware signatures, updated in the background." = "Встроенная база вредоносного ПО от Apple, обновляется в фоне.";
 "Encrypts the startup disk." = "Шифрует загрузочный диск.";
 "Blocks incoming connections to apps you didn't allow." = "Блокирует входящие подключения к приложениям, которым вы их не разрешили.";
-"Login Items" = "Объекты входа";
+"Login Items" = "Элементы входа";
 "Copy path" = "Скопировать путь";
 "Remove it on the browser's Extensions page" = "Удалите его на странице расширений браузера";
 "Quit the app, then move it to the Trash in Finder" = "Закройте приложение и переместите это в Корзину в Finder";
@@ -486,11 +464,8 @@
 "Start scan" = "Начать сканирование";
 "Check for Updates…" = "Проверить обновления…";
 "Messenger caches" = "Кэш мессенджеров";
-"Photos, videos and files kept by messengers. They download again when you open a chat." = "Фото, видео и файлы, которые сохранили мессенджеры. Они загрузятся снова, когда вы откроете чат.";
 "Media" = "Медиа";
 "Animations" = "Анимации";
-"Media will download again" = "Медиа загрузятся снова";
-"Photos, videos and files come back from the server when you open a chat. Quit Telegram before cleaning. Media from secret chats can't be restored. Messages and your account are not touched." = "Фото, видео и файлы вернутся с сервера, когда вы откроете чат. Перед очисткой закройте Telegram. Медиа из секретных чатов восстановить нельзя. Сообщения и аккаунт не затрагиваются.";
 "Keep only this copy" = "Оставить только эту копию";
 "Keeps %@ · moves %lld to Trash" = "Оставим %@ · в Корзину: %lld";
 "Keeps %lld copies · moves %lld to Trash" = "Оставим копий: %lld · в Корзину: %lld";
@@ -521,10 +496,11 @@
 /* Failed removals (Prune 0.2) */
 "Needs an administrator. Run in Terminal: %@" = "Нужны права администратора. Выполните в Терминале: %@";
 "command exited with code %lld" = "команда завершилась с кодом %lld";
+"Docker context changed or is unavailable." = "Контекст Docker изменился или недоступен.";
+"Scan again before cleaning Docker." = "Перед очисткой Docker запустите сканирование заново.";
 "Not removed: %@ — %@" = "Не удалено: %@ — %@";
 "Prune only reports this. It is not removed." = "Prune только показывает этот пункт. Он не удаляется.";
 "Outside the folders Prune cleans." = "Вне папок, которые Prune чистит.";
-"Prune has no permission for this folder. Remove it by hand in Finder." = "У Prune нет прав на эту папку. Удалите её вручную в Finder.";
 "Not removed" = "Не удалено";
 "%@ not counted" = "%@ не учитывается";
 "Shown for information. Prune does not remove these, so they are not in the reclaimable total." = "Только для информации. Prune это не удаляет, поэтому в сумму «можно освободить» не входит.";
@@ -532,26 +508,15 @@
 "%@ free now" = "свободно %@";
 "Trash" = "Корзина";
 "Prune only reports this. It is not removed. Click to show it in Finder." = "Prune только показывает это и не удаляет. Нажмите, чтобы показать в Finder.";
-"Scan anyway" = "Всё равно сканировать";
-"A scan needs Full Disk Access. Without it macOS hides Mail, Messages, Safari data and some caches. You can scan anyway, and the results will say they are incomplete." = "Для скана нужен полный доступ к диску. Без него macOS скрывает данные Почты, Сообщений, Safari и часть кэшей. Можно сканировать и без него, тогда результат будет помечен как неполный.";
 "Needs an administrator to remove." = "Нужны права администратора для удаления.";
 "Prune will ask for your administrator password to try again." = "Prune запросит пароль администратора и попробует снова.";
 "Administrator access was not granted." = "Доступ администратора не выдан.";
 "macOS protects this app's data, so even an administrator can't move it." = "macOS защищает данные этого приложения, поэтому даже администратор не может их переместить.";
 "Allow Prune in System Settings → Privacy & Security → App Management, or quit the app and try again." = "Разрешите Prune в Системных настройках → Конфиденциальность и безопасность → Управление приложениями, или закройте приложение и попробуйте снова.";
-"Not removed" = "Не удалено";
 
-"Prune needs your permission to move these items to the Trash." = "Prune нужно ваше разрешение, чтобы переместить эти элементы в Корзину.";
-"Allow Prune's helper in System Settings → General → Login Items, then clean again." = "Разрешите помощник Prune в Системных настройках → Основные → Объекты входа, затем очистите снова.";
 "Select it again and clean to confirm with Touch ID or your password." = "Выберите его снова и очистите, чтобы подтвердить Touch ID или паролем.";
-"No answer from the helper." = "Помощник не вернул ответ.";
 "App Management" = "Управление приложениями";
 "Lets Prune move protected apps and app data. Finder does this with Touch ID, so this is usually not needed." = "Позволяет Prune переносить защищённые приложения и их данные. Finder делает это с Touch ID, поэтому обычно это не нужно.";
-"Touch ID for protected items" = "Touch ID для защищённых объектов";
-"On. macOS asks for Touch ID when Prune needs to move something Finder does not move." = "Включено. macOS запросит Touch ID, когда Prune нужно перенести то, что Finder не переносит.";
-"Turn Prune on in System Settings → General → Login Items." = "Включите Prune в Системных настройках → Основные → Объекты входа.";
-"Set up the first time it is needed. macOS then asks you to turn it on." = "Настроится при первой необходимости. Затем macOS попросит включить его.";
-"Open Login Items" = "Открыть объекты входа";
 "Open App Management" = "Открыть управление приложениями";
 "On" = "Вкл.";
 "VM images" = "Образы ВМ";
@@ -591,8 +556,6 @@
 
 /* Menu bar quick tools */
 "Keep awake" = "Не засыпать";
-"Clean keyboard" = "Чистка клавиатуры";
-"Lock keys to wipe" = "Заблокировать для чистки";
 "Until %@" = "До %@";
 "15 minutes" = "15 минут";
 "1 hour" = "1 час";
@@ -610,24 +573,16 @@
 "Memory" = "Память";
 "Disk" = "Диск";
 "%lld cores" = "ядер: %lld";
-"Free memory" = "Освободить память";
 "Freeing…" = "Освобождаю…";
 "Failed" = "Не удалось";
-"%@ of %@ used" = "занято %@ из %@";
 "Empty Trash" = "Очистить Корзину";
 "Empty" = "Пусто";
 "Emptying…" = "Очищаю…";
-"Delete for good" = "Удалить навсегда";
 "Empty the Trash?" = "Очистить Корзину?";
 "%@ will be deleted for good. This can't be undone." = "%@ будет удалено навсегда. Это нельзя отменить.";
 "Everything in the Trash will be deleted for good. This can't be undone." = "Всё в Корзине будет удалено навсегда. Это нельзя отменить.";
-"Eject disks" = "Извлечь диски";
 "Ejecting…" = "Извлекаю…";
 "Busy: %@" = "Занят: %@";
-"%lld disks" = "дисков: %lld";
-"Menu bar panel" = "Панель в строке меню";
-"CPU and memory" = "ЦП и память";
-"Rings for CPU, memory and disk at the top of the panel." = "Кольца ЦП, памяти и диска вверху панели.";
 "Stops the Mac and display from sleeping, with an optional timer." = "Не даёт Mac и дисплею уснуть, можно с таймером.";
 "Locks the keyboard while you wipe it. Needs Accessibility access." = "Блокирует клавиатуру, пока вы её протираете. Нужно разрешение в «Универсальном доступе».";
 "Shows the Trash size and empties it after you confirm." = "Показывает размер Корзины и очищает её после подтверждения.";
@@ -639,9 +594,6 @@
 "Empty · %@" = "Очистить · %@";
 "Eject %@" = "Извлечь «%@»";
 "Eject all %lld" = "Извлечь все (%lld)";
-"Menu bar: rings" = "Строка меню: кольца";
-"Menu bar: summary" = "Строка меню: сводка";
-"Menu bar: quick tools" = "Строка меню: быстрые действия";
 "Processor load, updated every 2 seconds while the panel is open." = "Загрузка процессора, обновляется каждые 2 секунды, пока панель открыта.";
 "Memory in use, counted the way Activity Monitor does." = "Занятая память — так же, как считает Мониторинг системы.";
 "Startup disk space. Shown as one large gauge when the other rings are off." = "Место на загрузочном диске. Если остальные кольца выключены, показывается одной большой шкалой.";
@@ -781,3 +733,48 @@
 "Open in Finder" = "Открыть в Finder";
 "Info only" = "Только размер";
 "Prune isn't allowed to control Finder. Turn it on in System Settings → Privacy & Security → Automation." = "Prune не может управлять Finder. Включите это в Системных настройках → Конфиденциальность и безопасность → Автоматизация.";
+
+/* History: undo that is not always possible */
+"Disk not connected" = "Диск не подключён";
+"In Trash · put back in Finder" = "В Корзине · вернуть через Finder";
+"Removed for good" = "Удалено навсегда";
+"The disk with this Trash is not connected. Connect it to put the item back." = "Диск с этой Корзиной не подключён. Подключите его, чтобы вернуть объект.";
+"Cleaned by an older Prune. Put it back here, or delete it from the Trash in Finder." = "Очищено старой версией Prune. Вернуть можно здесь, а удалить из Корзины — в Finder.";
+"Prune can't tell which item in the Trash this is. Put it back from the Trash in Finder." = "Prune не может определить, какой объект в Корзине этот. Верните его из Корзины в Finder.";
+"Removed by a command (Docker, Time Machine). It can't be put back." = "Удалено командой (Docker, Time Machine). Вернуть нельзя.";
+"%@ removed for good" = "%@ удалено навсегда";
+"%lld to put back in Finder" = "вернуть только через Finder: %lld";
+"Remove %@?" = "Удалить %@?";
+"Remove" = "Удалить";
+"These are removed by a command (Docker, Time Machine) and can't be put back." = "Это удаляется командой (Docker, Time Machine), вернуть будет нельзя.";
+"Files go to the Trash and can be put back. Docker data and Time Machine snapshots are removed by a command and can't be put back." = "Файлы попадут в Корзину, их можно вернуть. Данные Docker и снимки Time Machine удаляются командой, их не вернуть.";
+
+/* Item kinds, system data names, accessibility labels */
+"Share" = "Доля";
+"Select all" = "Выбрать всё";
+"Show details" = "Показать подробности";
+"Hide details" = "Скрыть подробности";
+"Remove folder" = "Убрать папку";
+"The Trash on connected disks is emptied too." = "Корзины на подключённых дисках тоже будут очищены.";
+"AI models" = "ИИ-модели";
+"App cache" = "Кэш приложения";
+"Group Container cache" = "Кэш Group Container";
+"Browser code-sign clone" = "Копия браузера для проверки подписи";
+"snapshot" = "снимок";
+"images" = "образы";
+"build cache" = "кэш сборки";
+"containers" = "контейнеры";
+"volumes" = "тома";
+"VM disk" = "Диск виртуальной машины";
+"OrbStack data" = "Данные OrbStack";
+"OrbStack files" = "Файлы OrbStack";
+"Parallels VMs" = "Виртуальные машины Parallels";
+"UTM VMs" = "Виртуальные машины UTM";
+"VirtualBox VMs" = "Виртуальные машины VirtualBox";
+"VMware Fusion VMs" = "Виртуальные машины VMware Fusion";
+"macOS update leftovers" = "Остатки обновлений macOS";
+"Software Update" = "Обновление ПО";
+"System caches" = "Системные кэши";
+"System temp" = "Временные файлы системы";
+
+"Stopped after %lld seconds" = "Остановлено через %lld с";

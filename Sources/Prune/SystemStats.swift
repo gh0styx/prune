@@ -29,11 +29,14 @@ final class SystemStats {
         guard watchers == 0 else { return }
         timer?.invalidate()
         timer = nil
+        // The next reading must not average over the whole time the panel was closed.
+        previousTicks = nil
     }
 
     func sample() {
         if let ticks = Self.cpuTicks() {
-            if let prev = previousTicks, ticks.total > prev.total {
+            // The kernel's 32-bit tick counters wrap: subtracting then would trap.
+            if let prev = previousTicks, ticks.total > prev.total, ticks.busy >= prev.busy {
                 cpu = Double(ticks.busy - prev.busy) / Double(ticks.total - prev.total)
             }
             previousTicks = ticks

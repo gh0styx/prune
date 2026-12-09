@@ -23,7 +23,9 @@ final class Store {
     var scanStarted: Date?
 
     // Disks
-    var volumes: [Volume] = Volume.all()
+    /// Filled off the main thread right after launch (see `refreshVolumes`).
+    var volumes: [Volume] = []
+    @ObservationIgnored var isListingVolumes = false
     /// Disk shown in Space / Large files; nil means the startup disk.
     var mapVolume: Volume?
     var isFindingLargeFiles = false
@@ -45,6 +47,7 @@ final class Store {
     var tree: DiskNode?
     var spaceFocus: DiskNode?
     var isMappingDisk = false
+    var diskScanGeneration = UUID()
     var mapProgress: (files: Int, path: String) = (0, "")
     var lastMap: Date?
     /// Bumped when the tree is mutated in place so views re-read it.
@@ -55,7 +58,13 @@ final class Store {
     var isLoadingApps = false
 
     // History
-    var history: [HistoryEntry] = HistoryFile.load()
+    /// Filled in the background right after launch (see `refreshHistory`).
+    var history: [HistoryEntry] = []
+    /// Reads and writes history.json off the main thread.
+    @ObservationIgnored let historyWorker = HistoryWorker()
+    /// Ticket of the newest worker result shown, and the store's own changes made after it.
+    @ObservationIgnored var historyTicket = 0
+    @ObservationIgnored var historyUnconfirmed: [(ticket: Int, change: HistoryChange)] = []
     /// Entry waiting for "Free space now" confirmation (permanent delete).
     var confirmingPurge: HistoryEntry?
     var lastEntryID: UUID?
@@ -79,6 +88,14 @@ final class Store {
     var ruleReview: RuleReview?
 
     init() {
+        // The app never waits long for the CLI's lock: what it can't write now is kept and retried.
+        HistoryFile.lockTimeout = 2
+        refreshHistory()
+        refreshVolumes()
+        // Before quitting, write what is still pending (bounded); the journal covers anything left.
+        let worker = historyWorker
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
+                                               queue: nil) { _ in worker.flush(timeout: 2) }
         // `open Prune.app --args -route nodeModules` jumps straight to a page (handy for screenshots).
         if let r = UserDefaults.standard.string(forKey: "route") {
             if r == "space" { route = .space } else if r == "history" { route = .history } else if r == "devServers" { route = .devServers } else if r == "maintenance" { route = .maintenance } else if r == "security" { route = .category(.security) } else if r == "duplicates" { route = .category(.duplicates) } else if r == "loginItems" { route = .loginItems } else if let c = CategoryID(rawValue: r) { route = .category(c) }

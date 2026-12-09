@@ -3,7 +3,8 @@ import Foundation
 // prune — terminal companion to Prune.app. Uses the same scanners and Trash rules as the app.
 // Nothing is removed without --yes, and removal always goes to the Trash (recoverable until you empty it).
 
-let cliVersion = "0.1.2"
+/// Shared with Prune.app (Sources/PruneCore/AppVersion.swift).
+let cliVersion = AppVersion.current
 
 enum Help {
     static func print() {
@@ -16,18 +17,21 @@ enum Help {
 
         \(Style.bold("Commands"))
           scan       show what can be reclaimed (changes nothing)
-          clean      move junk caches and logs to the Trash
+          clean      move junk caches and logs to the Trash (Docker, Time Machine snapshots
+                     and simulator runtimes are removed for good; the plan marks them)
           purge      move node_modules and build folders from your projects to the Trash
           analyze    biggest folders and large files, with [PATH] (default: your home)
           duplicates find identical files (and similar photos with --photos)
           uninstall  list apps by size, or remove one with its leftovers: uninstall <name>
           status     disk, memory, load and uptime
-          history    what was moved to the Trash, most recent first (--json for scripts)
+          history    what was moved to the Trash, most recent first, with entry ids
+                     history show <id>: its items; history restore <id|all>: put items back
           optimize   flush DNS, rebuild Spotlight and other maintenance (--yes to run)
           login-items  list startup agents; off|on <name> to change one (--yes)
           security   startup items, browser extensions and known adware (--yes trashes the removable ones)
-          servers    running dev servers; stop <pid|name> (--yes)
-          ignore     folders Prune leaves alone; add <path> or remove <path>
+          servers    running dev servers (--all: every listening process); stop <pid|name> (--yes)
+          ignore     folders Prune leaves alone; list, add <path> or remove <path>
+          rules      cleanup rules made in Prune.app: list, run [--due] (--yes moves matches to the Trash)
 
         \(Style.bold("Groups"))  (for scan and clean; default: all junk)
         """)
@@ -37,28 +41,35 @@ enum Help {
         say("""
 
         \(Style.bold("Options"))
-          --yes, -y      actually remove (otherwise a dry run that only shows the plan)
-          --all          also include items that are not pre-selected (clean)
+          --yes, -y      actually remove or change things (otherwise a dry run that only shows the plan)
+          --dry-run      show the plan only, even with --yes
+          --all          clean: also items that are not pre-selected; servers: every listening process
           --stale        only project folders not touched recently (purge)
-          --root DIR     project folder to search (repeatable; default: Developer, Projects, dev, …)
+          --root DIR     folder to search, repeatable. purge, scan, clean: project folders (default: Developer,
+                         Projects, dev, ...); duplicates: folders to compare instead of Documents,
+                         Desktop, Downloads, Pictures, Movies and Music
           --list, -l     list every item (scan)
           --photos       similar photos instead of identical files (duplicates; slow)
           --keep RULE    which copy stays: newest, oldest or largest (duplicates; default largest)
-          --path DIR     folder to analyze (analyze)
+          --path DIR     folder to analyze (analyze; or pass it as a plain argument)
           --top N        rows to show (default 15)
           --limit N      entries to show (default 20)
           --json         JSON output (history)
+          --items        list the items of every entry (history)
+          --due          only rules that are due (rules run)
           --version, -V  print the version
           --help, -h     this help
 
         \(Style.bold("Examples"))
           prune scan                      what you could free right now
-          prune clean caches logs --yes   clear caches and logs
+          prune clean caches logs --all --yes   clear caches and logs
           prune purge --stale --yes       remove project folders you have not touched in 90 days
           prune uninstall Figma --yes     remove an app and its leftovers
           prune analyze ~/Downloads       where your space went
+          prune history restore all --dry-run   what could be put back from the Trash
+          prune rules run --due --yes     run the cleanup rules that are due
 
-        Set NO_COLOR=1 to turn off colors. Removed items stay in the Trash until you empty it.
+        Set NO_COLOR=1 to turn off colors. Files go to the Trash until you empty it; Docker, snapshots and simulator runtimes are removed for good.
         """)
     }
 }
@@ -275,12 +286,13 @@ enum Menu {
         case "duplicates": return Commands.duplicates(o)
         case "uninstall": return Commands.uninstall(o)
         case "status": Commands.status(); return 0
-        case "history": Commands.history(o); return 0
+        case "history": return HistoryCommand.run(o)
         case "optimize": return Commands.optimize(o)
         case "login-items": return Extras.loginItems(o)
         case "security": return Extras.security(o)
         case "servers": return Extras.servers(o)
         case "ignore": return IgnoreCommand.run(o)
+        case "rules": return RulesCommand.run(o)
         default: return 2
         }
     }

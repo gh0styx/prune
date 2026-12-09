@@ -52,6 +52,15 @@ struct RootView: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            store.refreshHistory()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
+            store.refreshVolumes()
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
+            store.refreshVolumes()
+        }
         .ignoresSafeArea()
         .background(WindowChrome())
         .toolbar {
@@ -63,6 +72,7 @@ struct RootView: View {
                     Image(systemName: "sidebar.left")
                 }
                 .help(tr("Toggle sidebar  ⌃⌘S"))
+                .accessibilityLabel(tr("Toggle sidebar  ⌃⌘S"))
             }
             .noSharedToolbarBackground()
             }
@@ -199,18 +209,22 @@ struct Toast: View {
     @Environment(Store.self) private var store
     let text: String
     var body: some View {
-        let entry = store.history.first { $0.id == store.lastEntryID && !$0.inTrash.isEmpty }
+        let entry = store.history.first { $0.id == store.lastEntryID && !$0.restorable.isEmpty }
         HStack(spacing: 10) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Theme.green)
                 .symbolEffect(.bounce, value: text)
                 .background(Burst(trigger: text.hashValue))
+            // May be several lines: what was skipped and what to do about it.
             Text(tr(text))
                 .font(Theme.sans(13, .medium))
                 .foregroundStyle(Theme.text)
+                .fixedSize(horizontal: false, vertical: true)
             if let entry, store.toastHasActions {
-                Button("Free space now") { store.requestPurge(entry) }
-                    .buttonStyle(PruneButtonStyle(kind: .primary, height: 26))
+                if !entry.deletable.isEmpty {
+                    Button("Free space now") { store.requestPurge(entry) }
+                        .buttonStyle(PruneButtonStyle(kind: .primary, height: 26))
+                }
                 Button("Undo") { store.restore(entry) }
                     .buttonStyle(PruneButtonStyle(kind: .ghost, height: 26))
             }
@@ -225,7 +239,8 @@ struct Toast: View {
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
-        .frame(height: 40)
+        .padding(.vertical, 6)
+        .frame(minHeight: 40)
         .card(radius: 10, highlighted: true)
         .shadow(color: .black.opacity(0.25), radius: 20, y: 8)
     }
@@ -240,13 +255,18 @@ struct ConfirmSheet: View {
 
     var body: some View {
         let total = items.reduce(0) { $0 + $1.size }
+        // Command items (Docker, Time Machine snapshots) never reach the Trash, so the sheet doesn't promise undo.
+        let commands = items.filter { $0.command != nil }.count
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(trf("Move %@ to Trash?", plural(items.count, .item)))
+                Text(commands == 0 ? trf("Move %@ to Trash?", plural(items.count, .item))
+                                   : trf("Remove %@?", plural(items.count, .item)))
                     .font(Theme.sans(17, .semibold))
                     .foregroundStyle(Theme.text)
-                Text(items.contains { $0.command != nil }
-                     ? "Files go to the Trash and can be put back. Docker items are pruned with the docker CLI and can't be restored."
+                Text(commands == items.count
+                     ? "These are removed by a command (Docker, Time Machine) and can't be put back."
+                     : commands > 0
+                     ? "Files go to the Trash and can be put back. Docker data and Time Machine snapshots are removed by a command and can't be put back."
                      : "Nothing is deleted for good. You can put things back from the Trash until you empty it.")
                     .font(Theme.sans(13))
                     .foregroundStyle(Theme.muted)
@@ -265,8 +285,8 @@ struct ConfirmSheet: View {
                 ForEach(items.sorted { $0.size > $1.size }.prefix(6)) { item in
                     HStack {
                         Circle().fill(item.category.color).frame(width: 6, height: 6)
-                        Text(item.name).font(Theme.sans(13)).foregroundStyle(Theme.text).lineLimit(1)
-                        Text(item.kind).font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1)
+                        Text(item.nameLabel).font(Theme.sans(13)).foregroundStyle(Theme.text).lineLimit(1)
+                        Text(item.kindLabel).font(Theme.mono(11)).foregroundStyle(Theme.faint).lineLimit(1)
                         Spacer()
                         Text(Fmt.bytes(item.size)).font(Theme.mono(12)).foregroundStyle(Theme.muted)
                     }
@@ -295,7 +315,7 @@ struct ConfirmSheet: View {
                 Button("Cancel") { store.confirming = nil }
                     .buttonStyle(.secondary)
                     .keyboardShortcut(.cancelAction)
-                Button("Move to Trash") { store.clean(items) }
+                Button(commands == 0 ? "Move to Trash" : "Remove") { store.clean(items) }
                     .buttonStyle(.danger)
                     .keyboardShortcut(.defaultAction)
             }
@@ -314,10 +334,10 @@ struct CleaningOverlay: View {
             Color.black.opacity(0.25).ignoresSafeArea()
             VStack(spacing: 18) {
                 OrbView(size: 72, scanning: true)
-                Text("Moving to Trash…")
+                Text("Cleaning…")
                     .font(Theme.sans(15, .semibold))
                     .foregroundStyle(Theme.text)
-                Text("You can put anything back from the Trash.")
+                Text("Items moved to the Trash can be restored from History.")
                     .font(Theme.sans(12))
                     .foregroundStyle(Theme.muted)
             }
@@ -392,6 +412,8 @@ struct SidebarResizeHandle: View {
             }
             .ignoresSafeArea()
             .animation(.easeOut(duration: 0.15), value: hovering)
+            // Hiding the sidebar under the pointer sends no hover-out, which would leave the resize cursor.
+            .onDisappear { if hovering { NSCursor.pop() } }
     }
 }
 

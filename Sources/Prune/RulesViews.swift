@@ -92,7 +92,7 @@ private struct RuleRow: View {
             .buttonStyle(.plain)
             .help(tr("Delete rule"))
             .accessibilityLabel(tr("Delete rule"))
-            Switch(isOn: Binding(get: { rule.enabled }, set: { store.setRule(rule.id, enabled: $0) }))
+            Switch(isOn: Binding(get: { rule.enabled }, set: { store.setRule(rule.id, enabled: $0) }), label: rule.name)
         }
         .padding(.vertical, 12)
     }

@@ -61,25 +61,43 @@ Developer categories can be hidden in Settings or during the welcome tour ("Clea
 - **Duplicates.** Identical files and visually similar photos. Keeps at least one copy in every group and moves the rest to the Trash.
 - **Security check.** Audits `LaunchAgents`, `LaunchDaemons`, Safari/Chromium browser extensions, and known adware name patterns alongside Gatekeeper, SIP, XProtect, FileVault, and Firewall status. Not an antivirus.
 - **Login items.** `LaunchAgents` and `LaunchDaemons` that start on their own when you log in.
-- **Maintenance.** Flush DNS cache, reindex Spotlight, run periodic scripts, rebuild Launch Services, reset Quick Look cache, clear font caches, and purge inactive memory. Admin tasks use the standard system password dialog.
+- **Maintenance.** Flush DNS cache, reindex Spotlight, run periodic scripts (on macOS versions that still have them), rebuild Launch Services, reset Quick Look cache, clear font caches, and purge inactive memory. Admin tasks use the standard system password dialog.
 - **Dev servers.** Local servers and processes listening on ports. Stop the ones you forgot.
 - **Apps.** Uninstall apps together with the leftovers they scatter across 9 `~/Library` directories (`Application Support`, `Caches`, `Containers`, `Preferences`, `Saved Application State`, `HTTPStorages`, `WebKit`, `Logs`, `Application Scripts`).
 - **History.** Earlier cleanups. Items still in the Trash can be freed or restored via Finder.
 
 ## Terminal CLI (`prune`)
 
-Prune also ships a companion Swift CLI in [`cli/`](cli/) using the same `PruneCore` scanners and Trash rules (dry run by default unless `--yes` is passed):
+Prune also ships a companion Swift CLI in [`cli/`](cli/) using the same `PruneCore` scanners, Trash rules, history and ignore list as the app. Anything that removes or changes something is a dry run unless `--yes` is passed; files go to the Trash.
 
 ```bash
 brew install gh0styx/tap/prune  # install the CLI with Homebrew
-prune scan                      # show reclaimable space across all categories
-prune clean caches logs --yes   # move app caches and logs to the Trash
+prune                           # interactive menu (in a terminal)
+prune scan [groups] [--list]    # show reclaimable space (changes nothing)
+prune clean caches logs --all --yes   # move app caches and logs to the Trash
 prune purge --stale --yes       # move stale node_modules and build artifacts to Trash
-prune analyze ~/Downloads       # largest folders and files (or --path DIR)
-prune duplicates --photos       # find visually similar photos
-prune uninstall Figma --yes     # uninstall app + Library leftovers
-prune history --json            # JSON cleanup log
+prune analyze ~/Downloads       # largest folders and files (or --path DIR, --top N)
+prune duplicates --photos --keep newest   # identical files or similar photos; --root DIR limits the folders
+prune uninstall Figma --yes     # uninstall app + Library leftovers (no name: list apps)
+prune status                    # disk, memory, load, uptime
+prune optimize --yes            # DNS flush, Spotlight rebuild and other maintenance
+prune login-items off <name> --yes    # list startup agents, turn one off or on
+prune security --yes            # startup items, browser extensions, known adware
+prune servers                   # running dev servers (--all: every listening process)
+prune servers stop 4242 --yes   # stop a dev server by pid or name
+prune ignore add ~/Projects/keep      # folders Prune never touches (also: list, remove <path>)
+prune history --items           # cleanup log with entry ids (--json for scripts, --limit N)
+prune history show <id>         # items of one entry and their state
+prune history restore <id|all> --dry-run   # put items still in the Trash back (--yes skips the question)
+prune rules list                # cleanup rules made in the app
+prune rules run --due --yes     # move what the due rules match to the Trash (--dry-run: plan only)
 ```
+
+**Groups** (for `scan` and `clean`; default: all junk): `projects`, `xcode`, `docker`, `packages`, `caches`, `messengers`, `logs`, `downloads`, `backups`, `mail`, `messages`, `installers`, `system`.
+
+**Options:** `--yes`/`-y` do it (otherwise a dry run), `--dry-run` plan only even with `--yes`, `--all` include items that are not pre-selected (`clean`) or every listening process (`servers`), `--stale` only untouched projects (`purge`), `--root DIR` (repeatable) project folders for `scan`/`clean`/`purge` or the folders to compare for `duplicates` (default: Documents, Desktop, Downloads, Pictures, Movies, Music), `--list`, `--photos`, `--keep newest|oldest|largest`, `--path DIR`, `--top N`, `--limit N`, `--json`, `--items`, `--due`, `--version`, `--help`.
+
+Docker items and Time Machine snapshots are removed for good (the plan marks them); everything else can be restored with `prune history restore`. Restoring never overwrites a file that has appeared at the old path, and skips items Prune can't identify in the Trash and items on disks that are not connected.
 
 ## Guides & Documentation
 

@@ -81,3 +81,34 @@ enum LargeFileScanner {
         return items.sorted { $0.size > $1.size }
     }
 }
+
+/// Runs blocking work (file system calls that can hang on a disk or network share that stopped answering) on a
+/// background thread, and gives up waiting after a time limit.
+enum Bounded {
+    private final class Once: @unchecked Sendable {
+        private let lock = NSLock()
+        private var done = false
+        func claim() -> Bool {
+            lock.lock(); defer { lock.unlock() }
+            if done { return false }
+            done = true
+            return true
+        }
+    }
+
+    /// The work's result, or nil when it took longer than `timeout`. Work stuck in the kernel can't be cancelled:
+    /// it is left to finish on its own thread and its late result is dropped.
+    static func run<T: Sendable>(timeout: TimeInterval, qos: DispatchQoS.QoSClass = .userInitiated,
+                                 _ work: @escaping @Sendable () -> T) async -> T? {
+        await withCheckedContinuation { (continuation: CheckedContinuation<T?, Never>) in
+            let once = Once()
+            DispatchQueue.global(qos: qos).async {
+                let value = work()
+                if once.claim() { continuation.resume(returning: value) }
+            }
+            DispatchQueue.global(qos: qos).asyncAfter(deadline: .now() + timeout) {
+                if once.claim() { continuation.resume(returning: nil) }
+            }
+        }
+    }
+}

@@ -129,6 +129,14 @@ enum DuplicateFinder {
         }
     }
 
+    /// True for a file that lives only in iCloud (or another file provider) and is not downloaded: reading it
+    /// would download it. Tests replace it to stand in for such a file.
+    nonisolated(unsafe) static var isDataless: (URL) -> Bool = { url in
+        var info = stat()
+        guard lstat(url.path, &info) == 0 else { return false }
+        return info.st_flags & UInt32(SF_DATALESS) != 0
+    }
+
     private struct Entry {
         let url: URL
         let size: Int64
@@ -141,6 +149,7 @@ enum DuplicateFinder {
         var out: [Entry] = []
         var ids = Set<NSObject>()
         var count = 0
+        let libraryPath = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library").standardizedFileURL.path
         for root in roots {
             if progress.isCancelled { break }
             guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
@@ -153,7 +162,10 @@ enum DuplicateFinder {
                     if v.isDirectory == true {
                         if IgnoreList.contains(url) { en.skipDescendants(); return }
                         let ext = url.pathExtension.lowercased()
-                        if name == "node_modules" || name == ".git" || ext == "app" || ext == "photoslibrary" || name == "Library" && url.deletingLastPathComponent() == root.deletingLastPathComponent() {
+                        // ~/Library holds app data (and iCloud Drive), never the user's own copies, even when the
+                        // home folder itself is one of the roots.
+                        if name == "node_modules" || name == ".git" || ext == "app" || ext == "photoslibrary"
+                            || url.standardizedFileURL.path == libraryPath || name == "CloudStorage" {
                             en.skipDescendants()
                         }
                         return
@@ -161,6 +173,8 @@ enum DuplicateFinder {
                     if IgnoreList.contains(url) { return }
                     guard v.isRegularFile == true, let size = v.fileSize.map(Int64.init) else { return }
                     guard accept(url, size) else { return }
+                    // Hashing or reading an iCloud-only file would download it.
+                    if isDataless(url) { return }
                     // Hard links and APFS clones share one identifier: count them once.
                     if let id = v.fileResourceIdentifier as? NSObject, !ids.insert(id).inserted { return }
                     out.append(Entry(url: url, size: size, modified: v.contentModificationDate))
@@ -194,13 +208,15 @@ enum DuplicateFinder {
             var byHead: [Data: [Entry]] = [:]
             for e in same {
                 progress.advance(path: Fmt.tilde(e.url.path))
-                if let h = hash(e.url, limit: 65_536) { byHead[h, default: []].append(e) }
+                if let h = hash(e.url, byteCount: min(e.size, 65_536), requireEOF: false) {
+                    byHead[h, default: []].append(e)
+                }
             }
             for headGroup in byHead.values where headGroup.count > 1 {
                 var byFull: [Data: [Entry]] = [:]
                 for e in headGroup {
                     progress.setPath(Fmt.tilde(e.url.path))
-                    if let h = hash(e.url, limit: nil) { byFull[h, default: []].append(e) }
+                    if let h = hash(e.url, byteCount: e.size, requireEOF: true) { byFull[h, default: []].append(e) }
                 }
                 for g in byFull.values where g.count > 1 {
                     let files = g.map { DuplicateFile(url: $0.url, modified: $0.modified, size: $0.size) }
@@ -212,19 +228,27 @@ enum DuplicateFinder {
         return groups.sorted { $0.wasted > $1.wasted }
     }
 
-    /// SHA256 of the file (or its first `limit` bytes), streamed in 1 MB chunks.
-    private static func hash(_ url: URL, limit: Int?) -> Data? {
+    /// SHA256 of exactly `byteCount` bytes. Full hashes also reject files that grew after enumeration.
+    static func hash(_ url: URL, byteCount: Int64, requireEOF: Bool) -> Data? {
         guard let fh = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? fh.close() }
         var hasher = SHA256()
-        var left = limit ?? .max
+        var left = byteCount
         while left > 0 {
+            let count = Int(min(1_048_576, left))
             let chunk: Data? = autoreleasepool {
-                try? fh.read(upToCount: min(1_048_576, left))
+                try? fh.read(upToCount: count)
             }
-            guard let chunk, !chunk.isEmpty else { break }
+            guard let chunk, chunk.count == count else { return nil }
             hasher.update(data: chunk)
-            left -= chunk.count
+            left -= Int64(count)
+        }
+        if requireEOF {
+            do {
+                if let extra = try fh.read(upToCount: 1), !extra.isEmpty { return nil }
+            } catch {
+                return nil
+            }
         }
         return Data(hasher.finalize())
     }
