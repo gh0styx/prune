@@ -5,7 +5,7 @@ class Prune < Formula
   desc "Find and clean reclaimable disk space on macOS from the terminal"
   homepage "https://prune.gh0styx.com"
   url "https://github.com/gh0styx/prune/archive/refs/tags/cli-v0.1.14.tar.gz"
-  sha256 "917a0c836d07cd50e53512edefc2abb477353245d594b26f04aeac98dcb3e295"
+  sha256 "1636a945e3db3556f1c17ebe9efaef58baefb3926184641c753e35d6c847907f"
   license "MIT"
 
   depends_on xcode: ["16.0", :build]
