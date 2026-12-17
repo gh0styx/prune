@@ -16,7 +16,7 @@ extension CleanItem {
 // MARK: Surfaces
 
 struct CardModifier: ViewModifier {
-    var radius: CGFloat = 12
+    var radius: CGFloat = 14
     var highlighted = false
     func body(content: Content) -> some View {
         content
@@ -27,7 +27,7 @@ struct CardModifier: ViewModifier {
 }
 
 extension View {
-    func card(radius: CGFloat = 12, highlighted: Bool = false) -> some View {
+    func card(radius: CGFloat = 14, highlighted: Bool = false) -> some View {
         modifier(CardModifier(radius: radius, highlighted: highlighted))
     }
 }
@@ -67,10 +67,10 @@ struct PruneButtonStyle: ButtonStyle {
                 .foregroundStyle(foreground)
                 .padding(.horizontal, kind == .ghost ? 8 : 12)
                 .frame(height: height)
-                .background(background, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(background, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                 .overlay {
                     if kind == .secondary {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(hovering ? Theme.borderStrong : Theme.border)
                     }
                 }
@@ -150,6 +150,7 @@ struct CheckBox: View {
                 Image(systemName: state == nil ? "minus" : "checkmark")
                     .font(.system(size: 9, weight: .heavy))
                     .foregroundStyle(Theme.inverse)
+                    .scaleEffect(on ? 1 : 0.65)
                     .opacity(on ? 1 : 0)
             }
             .frame(width: 15, height: 15)
@@ -167,7 +168,7 @@ struct IconTile: View {
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(color)
             .frame(width: size, height: size)
-            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .background(LinearGradient(colors: [color.opacity(0.22), color.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous).strokeBorder(color.opacity(0.18)))
     }
 }
@@ -325,8 +326,8 @@ struct VolumePicker: View {
             .fixedSize()
             .padding(.horizontal, 10)
             .frame(height: 32)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.border))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border))
             .disabled(store.isMappingDisk || store.isFindingLargeFiles)
         }
     }
@@ -371,5 +372,69 @@ struct VolumesList: View {
         }
         .padding(16)
         .frame(width: 280)
+    }
+}
+
+/// Fraction of the total represented by the current selection or resource.
+struct ShareTrack: View {
+    let fraction: Double
+    let tint: Color
+    @State private var revealed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var body: some View {
+        GeometryReader { proxy in
+            Capsule().fill(Theme.text.opacity(0.09))
+                .overlay(alignment: .leading) {
+                    Capsule().fill(tint.gradient)
+                        .frame(width: proxy.size.width * (revealed || reduceMotion ? min(1, max(0, fraction)) : 0))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.32), value: fraction)
+                }
+        }
+        .frame(height: 6)
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { revealed = true }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A small, noninteractive stack for document tools and their empty states.
+struct ToolArtwork: View {
+    let symbol: String
+    let tint: Color
+    @State private var open = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            ForEach(-1...1, id: \.self) { index in
+                let shift = CGFloat(index)
+                let face = index == 0
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    .fill(Theme.card)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            .fill(tint.opacity(face ? 0.07 : 0.14))
+                            .strokeBorder(tint.opacity(0.27))
+                    }
+                    .overlay {
+                        Image(systemName: symbol)
+                            .font(.system(size: 32, weight: .medium))
+                            .foregroundStyle(tint.gradient)
+                            .opacity(face ? 1 : 0.45)
+                    }
+                    .frame(width: 77, height: 90)
+                    .shadow(color: .black.opacity(0.09), radius: 5, y: 4)
+                    .rotationEffect(.degrees(open || reduceMotion ? Double(index) * 16 : 0))
+                    .offset(x: open || reduceMotion ? shift * 47 : 0, y: face ? -5 : 5)
+                    .zIndex(face ? 1 : 0)
+            }
+        }
+        .frame(width: 200, height: 119)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.58, bounce: 0.18)) { open = true }
+        }
     }
 }

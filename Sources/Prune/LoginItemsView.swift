@@ -61,21 +61,22 @@ struct LoginItemsView: View {
     // MARK: Pieces
 
     private var settingsCard: some View {
-        HStack(spacing: 14) {
-            IconTile(symbol: "gearshape", color: Theme.blue, size: 36)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .top, spacing: 16) {
+            IconTile(symbol: "power.circle", color: Theme.blue, size: 48)
+            VStack(alignment: .leading, spacing: 6) {
                 Text("Apps that open at login are managed in System Settings")
                     .font(Theme.sans(13.5, .semibold)).foregroundStyle(Theme.text)
                 Text("Background items registered by apps can't be listed here. Switch them off in System Settings.")
                     .font(Theme.sans(12.5)).foregroundStyle(Theme.muted)
-            }
-            Spacer(minLength: 12)
-            Button("Open Login Items settings") {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
-                    NSWorkspace.shared.open(url)
+                Button("Open Login Items settings") {
+                    if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") {
+                        NSWorkspace.shared.open(url)
+                    }
                 }
+                .buttonStyle(.secondary)
+                .padding(.top, 5)
             }
-            .buttonStyle(.secondary)
+            Spacer(minLength: 0)
         }
         .padding(16)
         .card()
@@ -85,7 +86,7 @@ struct LoginItemsView: View {
     private func section<C: View>(_ title: String, count: Int, @ViewBuilder content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                SectionLabel(text: title)
+                Text(tr(title)).font(Theme.sans(16, .semibold))
                 Text(verbatim: "\(count)").font(Theme.mono(11)).foregroundStyle(Theme.faint)
             }
             content()

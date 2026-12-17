@@ -778,3 +778,6 @@
 "System temp" = "Временные файлы системы";
 
 "Stopped after %lld seconds" = "Остановлено через %lld с";
+
+"Outer ring shows the selected size in each category." = "Внешнее кольцо показывает выбранный объём в каждой категории.";
+"Inner ring shows the space you can reclaim in each category." = "Внутреннее кольцо показывает, сколько места можно освободить в каждой категории.";

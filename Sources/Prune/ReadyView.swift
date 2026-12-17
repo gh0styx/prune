@@ -5,6 +5,7 @@ import SwiftUI
 /// Before the first scan: show what we already know (the disk) and let the user start.
 struct ReadyView: View {
     @Environment(Store.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var ringIn: CGFloat = 0
 
     var body: some View {
@@ -16,7 +17,7 @@ struct ReadyView: View {
                 Circle()
                     .stroke(Theme.text.opacity(0.07), lineWidth: 6)
                 Circle()
-                    .trim(from: 0, to: disk.usedFraction * ringIn)
+                    .trim(from: 0, to: disk.usedFraction * (reduceMotion ? 1 : ringIn))
                     .stroke(AngularGradient(colors: [Theme.blue.opacity(0.6), Theme.blue, Theme.teal],
                                             center: .center, startAngle: .degrees(0), endAngle: .degrees(360 * disk.usedFraction)),
                             style: StrokeStyle(lineWidth: 6, lineCap: .round))
@@ -41,7 +42,7 @@ struct ReadyView: View {
             .appear(0.8)
 
             Text("Let's see what's taking space")
-                .font(Theme.sans(30, .semibold))
+                .font(Theme.sans(31, .bold))
                 .tracking(-0.8)
                 .foregroundStyle(Theme.text)
                 .padding(.top, 26)
@@ -56,7 +57,7 @@ struct ReadyView: View {
                 Button { store.scan() } label: {
                     Label("Scan", systemImage: "magnifyingglass")
                         .font(Theme.sans(15, .semibold))
-                        .padding(.horizontal, 6)
+                        .padding(.horizontal, 22)
                 }
                 .buttonStyle(PruneButtonStyle(kind: .primary, height: 44))
             }

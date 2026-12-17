@@ -14,9 +14,6 @@ struct WelcomeView: View {
     var body: some View {
         ZStack {
             Theme.bg
-            RadialGradient(colors: [Theme.blue.opacity(0.16), .clear], center: .top, startRadius: 0, endRadius: 520)
-                .allowsHitTesting(false)
-
             VStack(spacing: 0) {
                 Spacer(minLength: 40)
 

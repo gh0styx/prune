@@ -778,3 +778,6 @@
 "System temp" = "Тимчасові файли системи";
 
 "Stopped after %lld seconds" = "Зупинено через %lld с";
+
+"Outer ring shows the selected size in each category." = "Зовнішнє кільце показує вибраний обсяг у кожній категорії.";
+"Inner ring shows the space you can reclaim in each category." = "Внутрішнє кільце показує, скільки місця можна звільнити в кожній категорії.";

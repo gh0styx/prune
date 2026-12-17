@@ -95,9 +95,9 @@ struct DuplicatesView: View {
 
     private var idleView: some View {
         VStack(spacing: 14) {
-            IconTile(symbol: tab == .identical ? "square.on.square.fill" : "photo.on.rectangle.angled", color: CategoryID.duplicates.color, size: 52)
+            ToolArtwork(symbol: tab == .identical ? "doc.text.fill" : "photo.fill", tint: CategoryID.duplicates.color).id(tab)
             Text(tab == .identical ? "Find identical files" : "Find similar photos")
-                .font(Theme.sans(16, .semibold)).foregroundStyle(Theme.text)
+                .font(Theme.sans(22, .semibold)).foregroundStyle(Theme.text)
             Text(tab == .identical
                  ? "Compares file contents in Documents, Desktop, Downloads, Pictures, Movies and Music. Files under 1 MB are skipped."
                  : "Finds photos that are almost the same shot in Pictures, Desktop, Downloads and Documents. Your Photos library is never touched.")
@@ -107,8 +107,8 @@ struct DuplicatesView: View {
             Button { start(tab) } label: {
                 Text(tab == .identical ? "Find duplicates" : "Find similar photos")
             }
-            .buttonStyle(.primary)
-            .padding(.top, 4)
+            .buttonStyle(PruneButtonStyle(kind: .primary, height: 40))
+            .padding(.top, 8)
         }
         .padding(.bottom, 60)
         .appear()
@@ -249,6 +249,7 @@ struct DuplicatesView: View {
             .contentShape(Rectangle())
             .onTapGesture { if !locked { toggle(f) } }
         }
+        .background(on ? Theme.red.opacity(0.055) : .clear)
         .contextMenu {
             Button("Keep only this copy") { keepOnly(g, f) }
             Divider()

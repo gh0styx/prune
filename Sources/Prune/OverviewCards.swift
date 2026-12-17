@@ -5,68 +5,74 @@ import SwiftUI
 struct CategoryCard: View {
     @Environment(Store.self) private var store
     let category: CategoryID
-    @State private var hovering = false
+    let highlighted: Bool
 
     var body: some View {
         let items = store.items(category)
-        let selected = store.selected(in: category).count
+        let eligible = items.filter { !$0.reportOnly && !$0.checkFirst }
+        let count = eligible.filter { store.selection.contains($0.id) }.count
+        let state: Bool? = count == 0 ? false : count == eligible.count ? true : nil
         let size = store.size(category)
-        let infoSize = store.reportOnlySize(category)
-        let displaySize = size > 0 ? size : infoSize
-        Button {
-            store.route = .category(category)
-        } label: {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    IconTile(symbol: category.tileSymbol, color: category.color, size: 34)
-                    Spacer()
-                    if store.pending.contains(category) {
-                        Spinner(size: 11)
-                    } else {
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(hovering ? Theme.text : Theme.faint)
+        let info = store.reportOnlySize(category)
+        HStack(spacing: 6) {
+            Button {
+                store.route = .category(category)
+            } label: {
+                HStack(spacing: 10) {
+                    IconTile(symbol: category.tileSymbol, color: category.color, size: 32)
+                        .scaleEffect(highlighted ? 1.08 : 1)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(tr(category.title))
+                            .font(Theme.sans(13, .medium))
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        detail(size: size, info: info, count: items.count)
+                            .font(Theme.sans(11))
+                            .foregroundStyle(Theme.muted)
                     }
+                    Spacer(minLength: 0)
+                    Text(Fmt.bytes(size > 0 ? size : info))
+                        .font(Theme.sans(13, .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(size > 0 ? Theme.text : Theme.muted)
+                        .fixedSize()
+                    Image(systemName: "chevron.right")
+                        .font(Theme.sans(10, .semibold))
+                        .foregroundStyle(highlighted ? category.color : Theme.faint)
                 }
-                Spacer(minLength: 16)
-                Text(tr(category.title))
-                    .font(Theme.sans(14, .semibold))
-                    .foregroundStyle(Theme.text)
-                Text(tr(category.blurb))
-                    .font(Theme.sans(12))
-                    .foregroundStyle(Theme.muted)
-                    .lineLimit(4, reservesSpace: true)
-                    .multilineTextAlignment(.leading)
-                    .padding(.top, 4)
-                HStack(alignment: .firstTextBaseline) {
-                    SizeText(bytes: displaySize, size: 20, weight: .semibold)
-                    Spacer()
-                    if category == .docker && store.dockerStatus == .notRunning {
-                        Text("not running").font(Theme.mono(11)).foregroundStyle(Theme.faint)
-                    } else if category == .docker && store.dockerStatus == .notInstalled {
-                        Text("not installed").font(Theme.mono(11)).foregroundStyle(Theme.faint)
-                    } else if selected > 0 {
-                        Badge(text: trf("%lld selected", selected), color: category.color)
-                    } else if size == 0 && infoSize > 0 {
-                        Badge(text: "Info only", color: Theme.muted)
-                    } else {
-                        Text(plural(items.count, .item)).font(Theme.mono(11)).foregroundStyle(Theme.faint)
-                    }
-                }
-                .frame(height: 24)
-                .padding(.top, 12)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
             }
-            .padding(18)
-            .frame(height: 212)
-            .card(highlighted: hovering)
-            .scaleEffect(hovering ? 1.015 : 1)
-            .shadow(color: .black.opacity(hovering ? 0.28 : 0), radius: 18, y: 10)
-            .borderBeam(store.pending.contains(category))
-            .contentShape(Rectangle())
+            .help(tr(category.blurb))
+            Button { store.setAll(category, state != true) } label: {
+                CheckBox(state: state)
+                    .padding(6)
+                    .contentShape(Rectangle())
+            }
+            .disabled(eligible.isEmpty)
+            .accessibilityLabel(tr("Select all") + " · " + tr(category.title))
+            .accessibilityAddTraits(state == true ? .isSelected : [])
+            .help(tr("Select all") + " · " + tr(category.title))
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .animation(.spring(duration: 0.3, bounce: 0.3), value: hovering)
+        .padding(.horizontal, 9)
+        .background(category.color.opacity(highlighted ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 11))
+    }
+
+    @ViewBuilder
+    private func detail(size: Int64, info: Int64, count: Int) -> some View {
+        let selected = store.selected(in: category).count
+        if category == .docker && store.dockerStatus == .notRunning {
+            Text("not running")
+        } else if category == .docker && store.dockerStatus == .notInstalled {
+            Text("not installed")
+        } else if selected > 0 {
+            Text(trf("%lld selected", selected)).foregroundStyle(category.color)
+        } else if size == 0 && info > 0 {
+            Text("Info only")
+        } else {
+            Text(plural(count, .item))
+        }
     }
 }
 

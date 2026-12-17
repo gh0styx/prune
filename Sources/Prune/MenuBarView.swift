@@ -25,6 +25,7 @@ struct MenuBarView: View {
 
     var body: some View {
         let shown = store.junkCategories.filter { store.size($0) > 0 || store.pending.contains($0) }
+        let largest = shown.map { store.size($0) }.max() ?? 0
 
         VStack(spacing: 0) {
             // Rings when CPU or memory is on; the single big disk gauge when only the disk is.
@@ -99,10 +100,13 @@ struct MenuBarView: View {
                                         if store.pending.contains(c) {
                                             Spinner(size: 9)
                                         } else {
-                                            Text(Fmt.bytes(store.size(c)))
-                                                .font(Theme.mono(11.5))
-                                                .foregroundStyle(.secondary)
-                                                .contentTransition(.numericText())
+                                            VStack(alignment: .trailing, spacing: 3) {
+                                                Text(Fmt.bytes(store.size(c)))
+                                                    .font(Theme.sans(11.5, .medium)).monospacedDigit()
+                                                    .contentTransition(.numericText())
+                                                ShareTrack(fraction: Double(store.size(c)) / Double(max(1, largest)), tint: c.color)
+                                                    .frame(width: 66)
+                                            }
                                         }
                                     }
                                     .padding(.horizontal, 16)

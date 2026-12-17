@@ -6,7 +6,7 @@ struct MaintenanceView: View {
     @State private var states: [String: State_] = [:]
     @State private var confirming: MaintenanceTask?
     private let tasks = MaintenanceTask.all.filter(\.isAvailable)
-    private let columns = [GridItem(.flexible(), spacing: 14, alignment: .top), GridItem(.flexible(), spacing: 14, alignment: .top)]
+    private let columns = [GridItem(.adaptive(minimum: 310), spacing: 14, alignment: .top)]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -48,17 +48,17 @@ struct MaintenanceView: View {
         let state = states[t.id] ?? .idle
         return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 12) {
-                IconTile(symbol: t.symbol, color: Theme.blue, size: 34)
+                IconTile(symbol: t.symbol, color: t.needsAdmin ? Theme.amber : Theme.blue, size: 40)
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(tr(t.title)).font(Theme.sans(13.5, .semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.85)
-                        if t.needsAdmin { Badge(text: "Needs password", color: Theme.amber) }
-                    }
+                    Text(tr(t.title)).font(Theme.sans(15, .semibold)).foregroundStyle(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if t.needsAdmin { Badge(text: "Needs password", color: Theme.amber) }
                     Text(tr(t.detail)).font(Theme.sans(12.5)).foregroundStyle(Theme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
+            Hairline()
             HStack(spacing: 8) {
                 status(t, state)
                 Spacer(minLength: 8)
@@ -82,7 +82,7 @@ struct MaintenanceView: View {
         switch state {
         case .idle:
             if let note = t.note {
-                Text(tr(note)).font(Theme.sans(11.5)).foregroundStyle(Theme.faint).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(tr(note)).font(Theme.sans(11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
             }
         case .running:
             Text("Running…").font(Theme.sans(12)).foregroundStyle(Theme.muted)
@@ -95,7 +95,7 @@ struct MaintenanceView: View {
                 }
                 .font(Theme.sans(12, .medium)).foregroundStyle(Theme.green)
                 if let note = t.note {
-                    Text(tr(note)).font(Theme.sans(11.5)).foregroundStyle(Theme.faint).lineLimit(2)
+                    Text(tr(note)).font(Theme.sans(11.5)).foregroundStyle(Theme.faint).fixedSize(horizontal: false, vertical: true)
                 }
             }
         case .cancelled:

@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Third-party apps with their size, last use and the files they keep in ~/Library.
 struct AppsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Store.self) private var store
     @State private var query = ""
     @State private var expanded: String?
@@ -30,6 +31,26 @@ struct AppsView: View {
             .padding(.top, 14)
             .padding(.bottom, 20)
 
+            if let apps = store.apps, !apps.isEmpty {
+                let total = apps.reduce(Int64(0)) { $0 + $1.totalSize }
+                let data = apps.reduce(Int64(0)) { $0 + $1.leftoverSize }
+                HStack(spacing: 20) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(Fmt.bytes(total)).font(Theme.sans(24, .semibold)).monospacedDigit()
+                        Text(plural(apps.count, .app)).font(Theme.sans(12)).foregroundStyle(Theme.muted)
+                    }
+                    Spacer()
+                    VStack(spacing: 8) {
+                        HStack {
+                            Text("Apps")
+                            Spacer()
+                            Text(trf("+ %@ data", Fmt.bytes(data)))
+                        }.font(Theme.sans(12, .medium))
+                        SegmentBar(segments: [(Theme.blue, Double(total - data)), (Theme.teal, Double(data))], height: 7)
+                    }.frame(maxWidth: 340)
+                }
+                .padding(16).card().padding(.horizontal, 32).padding(.bottom, 14)
+            }
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(Theme.faint)
@@ -40,9 +61,8 @@ struct AppsView: View {
                 .frame(maxWidth: 360)
                 .card(radius: 8)
                 Spacer()
-                if let apps = store.apps {
-                    let total = apps.reduce(0) { $0 + $1.totalSize }
-                    Text(plural(apps.count, .app) + " · " + Fmt.bytes(total)).font(Theme.mono(12)).foregroundStyle(Theme.muted)
+                if !query.isEmpty {
+                    Text(plural(filtered.count, .app)).font(Theme.sans(12)).foregroundStyle(Theme.muted)
                 }
             }
             .padding(.horizontal, 32)
@@ -61,7 +81,7 @@ struct AppsView: View {
                             ForEach(Array(filtered.enumerated()), id: \.element.id) { i, app in
                                 if i > 0 { Hairline() }
                                 AppRow(app: app, expanded: expanded == app.id) {
-                                    withAnimation(.snappy(duration: 0.3)) { expanded = expanded == app.id ? nil : app.id }
+                                    withAnimation(reduceMotion ? nil : .spring(duration: 0.34, bounce: 0.08)) { expanded = expanded == app.id ? nil : app.id }
                                 }
                                 .appear(Double(min(i, 14)) * 0.025)
                             }
@@ -79,6 +99,7 @@ struct AppsView: View {
 }
 
 private struct AppRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Store.self) private var store
     let app: AppInfo
     let expanded: Bool
@@ -90,10 +111,12 @@ private struct AppRow: View {
             HStack(spacing: 12) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: app.item.url.path))
                     .resizable()
-                    .frame(width: 32, height: 32)
+                    .frame(width: 42, height: 42)
+                    .scaleEffect(hovering && !reduceMotion ? 1.08 : 1)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.25), value: hovering)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
-                        Text(app.item.name).font(Theme.sans(13, .medium)).foregroundStyle(Theme.text)
+                        Text(app.item.name).font(Theme.sans(14, .semibold)).lineLimit(1).truncationMode(.middle).foregroundStyle(Theme.text)
                         Text(app.item.kind).font(Theme.mono(11)).foregroundStyle(Theme.faint)
                         if app.item.isStale { Badge(text: "Unused", color: Theme.amber) }
                     }
@@ -120,11 +143,11 @@ private struct AppRow: View {
                     .frame(width: 84, alignment: .trailing)
                 Button("Uninstall…") { store.uninstall(app) }
                     .buttonStyle(PruneButtonStyle(kind: .secondary, height: 28))
-                    .opacity(hovering ? 1 : 0.0001)
+                    .opacity(hovering ? 1 : 0.8)
                     .disabled(store.isCleaning || store.isScanning)
             }
             .padding(.horizontal, 16)
-            .frame(height: 56)
+            .frame(height: 70)
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
             .background(hovering ? Theme.text.opacity(0.04) : .clear)
@@ -158,7 +181,7 @@ private struct AppRow: View {
                     }
                 }
                 .padding(.bottom, 8)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
         }
     }

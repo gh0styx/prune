@@ -78,9 +78,9 @@ struct SecurityView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 16) {
-                IconTile(symbol: symbol, color: color, size: 52)
+                Image(systemName: symbol).font(.system(size: 58, weight: .medium)).foregroundStyle(color.gradient)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(Theme.sans(17, .semibold)).foregroundStyle(Theme.text)
+                    Text(title).font(Theme.sans(21, .semibold)).foregroundStyle(Theme.text)
                         .contentTransition(.numericText())
                     Text("Prune checks the places adware and unwanted software usually hide. It isn't an antivirus.")
                         .font(Theme.sans(12.5)).foregroundStyle(Theme.muted)
@@ -98,7 +98,7 @@ struct SecurityView: View {
                 }
             }
             Hairline()
-            FlowLayout(spacing: 8, lineSpacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 98), spacing: 8)], spacing: 8) {
                 chip("Gatekeeper", protection.gatekeeper)
                 chip("SIP", protection.sip)
                 chip("XProtect", protection.xprotectVersion != nil, value: protection.xprotectVersion)
@@ -113,14 +113,17 @@ struct SecurityView: View {
     private func chip(_ name: String, _ on: Bool?, value: String? = nil) -> some View {
         let color = on == true ? Theme.green : on == false ? Theme.amber : Theme.gray
         let text = value ?? (on == true ? tr("On") : on == false ? tr("Off") : tr("Unknown"))
-        return HStack(spacing: 7) {
-            Circle().fill(color).frame(width: 7, height: 7)
+        return VStack(alignment: .leading, spacing: 7) {
             Text(tr(name)).font(Theme.sans(12, .medium)).foregroundStyle(Theme.text)
-            Text(verbatim: text).font(Theme.mono(11.5)).foregroundStyle(Theme.muted)
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(verbatim: text).font(Theme.sans(12)).foregroundStyle(Theme.muted)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+            }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-        .background(Theme.hover, in: Capsule())
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Theme.bg, in: RoundedRectangle(cornerRadius: 9))
         .help(help(for: name))
     }
 

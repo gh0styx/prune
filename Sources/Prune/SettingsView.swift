@@ -2,6 +2,7 @@ import SwiftUI
 import ServiceManagement
 
 struct SettingsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     enum Page: String, CaseIterable, Identifiable {
         case general = "General", menuBar = "Menu bar", scanning = "Scanning", rules = "Rules", permissions = "Permissions", about = "About"
         var id: String { rawValue }
@@ -44,9 +45,9 @@ struct SettingsView: View {
             Rectangle().fill(Theme.text.opacity(0.08)).frame(width: 1).ignoresSafeArea()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 22) {
                     Text(tr(page.rawValue))
-                        .font(Theme.sans(22, .semibold))
+                        .font(Theme.sans(25, .bold))
                         .tracking(-0.4)
                         .foregroundStyle(Theme.text)
                     switch page {
@@ -64,7 +65,7 @@ struct SettingsView: View {
                 .padding(.bottom, 36)
                 .frame(maxWidth: .infinity)
                 .id(page)
-                .transition(.opacity)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: 12)))
             }
             .scrollIndicators(.never)
             .background(Theme.bg)
@@ -83,7 +84,7 @@ struct SettingsView: View {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .animation(.easeOut(duration: 0.15), value: page)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: page)
         .ignoresSafeArea()
         // One fixed size for every page: resizing the window per page left SwiftUI content shifted and clipped.
         .frame(width: 840, height: 600)

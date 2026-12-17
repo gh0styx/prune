@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: Building blocks
 
-/// A titled group of rows separated by hairlines, no box around it (Claude/Codex style).
+/// Related preferences share one surface.
 struct SettingsGroup<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
@@ -11,13 +11,19 @@ struct SettingsGroup<Content: View>: View {
             Text(tr(title))
                 .font(Theme.sans(13, .semibold))
                 .foregroundStyle(Theme.text)
-                .padding(.bottom, 4)
-            Group(subviews: content) { subviews in
-                ForEach(Array(subviews.enumerated()), id: \.offset) { i, v in
-                    if i > 0 { Rectangle().fill(Theme.text.opacity(0.07)).frame(height: 1) }
-                    v
+                .padding(.bottom, 9)
+            VStack(alignment: .leading, spacing: 0) {
+                Group(subviews: content) { subviews in
+                    ForEach(Array(subviews.enumerated()), id: \.offset) { i, v in
+                        if i > 0 { Hairline() }
+                        v
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 4)
+            .card()
         }
     }
 }
@@ -43,7 +49,9 @@ struct SettingRow<Control: View>: View {
 }
 
 struct Segmented<T: Hashable>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: T
+    @Namespace private var indicator
     let options: [(T, String)]
     var body: some View {
         HStack(spacing: 2) {
@@ -51,16 +59,22 @@ struct Segmented<T: Hashable>: View {
                 Button { selection = value } label: {
                     Text(tr(label))
                         .font(Theme.sans(12, .medium))
-                        .foregroundStyle(selection == value ? Theme.text : Theme.faint)
+                        .foregroundStyle(selection == value ? Theme.text : Theme.muted)
                         .padding(.horizontal, 10)
                         .frame(height: 24)
-                        .background(selection == value ? Theme.active : .clear,
-                                    in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                        .background {
+                            if selection == value {
+                                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                    .fill(Theme.active)
+                                    .matchedGeometryEffect(id: "active", in: indicator)
+                            }
+                        }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
         }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.24), value: selection)
         .padding(2)
         .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.border))
     }

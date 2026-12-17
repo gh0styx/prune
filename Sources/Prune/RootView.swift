@@ -2,6 +2,7 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(Store.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Prefs.Key.didOnboard) private var didOnboard = false
     @Environment(\.openWindow) private var openWindow
 
@@ -33,10 +34,10 @@ struct RootView: View {
                     }
                 }
                 .id(store.route)
-                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)), removal: .opacity))
+                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 12)), removal: .opacity))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .animation(.snappy(duration: 0.28), value: store.route)
+            .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: store.route)
             // Content starts below the title bar so it never slides under the traffic lights and toolbar.
             .clipped()
             .padding(.top, 38)
@@ -159,7 +160,7 @@ struct PageHeader<Actions: View>: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr(title))
-                    .font(Theme.sans(24, .semibold))
+                    .font(Theme.sans(26, .bold))
                     .tracking(-0.6)
                     .foregroundStyle(Theme.text)
                     .lineLimit(1)
@@ -192,7 +193,7 @@ struct CleanButton: View {
                 if size > 0 {
                     Text(Fmt.bytes(size))
                         .font(Theme.mono(12, .medium))
-                        .opacity(0.65)
+                        .opacity(0.95)
                         .contentTransition(.numericText())
                 }
             }

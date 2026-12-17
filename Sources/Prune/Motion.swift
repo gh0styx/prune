@@ -3,22 +3,22 @@ import SwiftUI
 // MARK: Staggered appear
 
 struct AppearModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let delay: Double
     @State private var shown = false
 
     func body(content: Content) -> some View {
         content
-            .opacity(shown ? 1 : 0)
-            .offset(y: shown ? 0 : 10)
-            .blur(radius: shown ? 0 : 4)
+            .opacity(shown || reduceMotion ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 7)
             .onAppear {
-                withAnimation(.spring(duration: 0.55, bounce: 0.18).delay(delay)) { shown = true }
+                withAnimation(reduceMotion ? nil : .smooth(duration: 0.32).delay(min(delay, 0.35))) { shown = true }
             }
     }
 }
 
 extension View {
-    /// Fades, lifts and sharpens the view in when it first appears.
+    /// Fades and lifts the view in when it first appears.
     func appear(_ delay: Double = 0) -> some View { modifier(AppearModifier(delay: delay)) }
 
     /// A light beam that runs around the border while `active`.
@@ -66,6 +66,7 @@ struct OrbView: View {
     var intro = false
 
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var orbIn: CGFloat = 1
     @State private var biteIn: CGFloat = 1
     @State private var dotIn: CGFloat = 1
@@ -73,8 +74,8 @@ struct OrbView: View {
     private static let blue = Color(nsColor: NSColor(hex: 0x3B82F6))
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 60, paused: !(animated || scanning))) { tl in
-            let t = (animated || scanning) ? tl.date.timeIntervalSinceReferenceDate : 0
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: reduceMotion || !(animated || scanning))) { tl in
+            let t = !reduceMotion && (animated || scanning) ? tl.date.timeIntervalSinceReferenceDate : 0
             let speed = scanning ? 2.2 : 0.8
             let light = UnitPoint(x: 0.3 + 0.1 * sin(t * speed), y: 0.25 + 0.08 * cos(t * speed * 0.75))
             // The spark sits in the bite (-45° on a circle of radius 0.6 × size).
@@ -90,14 +91,6 @@ struct OrbView: View {
                         .frame(width: size * 0.9, height: size * 0.9)
                         .blur(radius: size * 0.1)
                         .offset(y: size * 0.06)
-                }
-                if scanning {
-                    // Soft blue glow that swells with the breath.
-                    Circle()
-                        .fill(Self.blue)
-                        .frame(width: size * 0.95, height: size * 0.95)
-                        .blur(radius: size * 0.22)
-                        .opacity(0.22 + 0.12 * sin(t * 2.4))
                 }
                 // Pearl on dark backgrounds, graphite on light ones (same as the Dock icon).
                 let tones: [UInt32] = scheme == .dark ? [0xFFFFFF, 0xDADADA, 0x7A7A7A] : [0x76767C, 0x2C2C30, 0x0D0D0F]
@@ -144,7 +137,7 @@ struct OrbView: View {
             .frame(width: size, height: size)
         }
         .onAppear {
-            guard intro else { return }
+            guard intro && !reduceMotion else { return }
             orbIn = 0; biteIn = 0; dotIn = 0
             withAnimation(.spring(duration: 0.9, bounce: 0.2)) { orbIn = 1 }
             withAnimation(.spring(duration: 0.6, bounce: 0.25).delay(0.55)) { biteIn = 1 }

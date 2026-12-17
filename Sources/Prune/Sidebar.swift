@@ -76,10 +76,10 @@ struct Sidebar: View {
             Color.clear.frame(height: 38)
 
             HStack(spacing: 8) {
-                OrbView(size: 20, animated: false, glow: false, scanning: store.isScanning || store.isMappingDisk)
-                    .frame(width: 22, height: 22)
+                OrbView(size: 25, animated: false, glow: false, scanning: store.isScanning || store.isMappingDisk)
+                    .frame(width: 26, height: 26)
                 Text("Prune")
-                    .font(Theme.sans(14, .semibold))
+                    .font(Theme.sans(17, .semibold))
                     .foregroundStyle(Theme.text)
                 Spacer()
             }
@@ -220,7 +220,7 @@ private struct SectionHeader: View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Text(tr(title))
-                    .font(Theme.sans(12, .medium))
+                    .font(Theme.sans(11.5, .semibold))
                     .foregroundStyle(Theme.faint)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
@@ -243,6 +243,7 @@ struct SidebarRow: View {
     let title: String
     let trailing: String?
     let loading: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let selected: Bool
     var ns: Namespace.ID? = nil
     let action: () -> Void
@@ -250,15 +251,16 @@ struct SidebarRow: View {
 
     var body: some View {
         Button {
-            withAnimation(.snappy(duration: 0.3)) { action() }
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { action() }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .font(.system(size: 13))
                     .frame(width: 18)
                     .foregroundStyle(selected ? Theme.text : Theme.muted)
+                    .symbolEffect(.bounce, value: selected && !reduceMotion)
                 Text(tr(title))
-                    .font(Theme.sans(13))
+                    .font(Theme.sans(13, selected ? .semibold : .regular))
                     .foregroundStyle(selected || hovering ? Theme.text : Theme.muted)
                     .lineLimit(1)
                 Spacer(minLength: 6)

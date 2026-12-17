@@ -1,156 +1,203 @@
 import SwiftUI
 
-// MARK: First scan
-
-/// Shown while a scan runs: the logo at work, a live trail of what's being read, progress and a running total.
 struct FirstScanView: View {
     @Environment(Store.self) private var store
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        let parts = Fmt.parts(store.reclaimable)
-        let cats = store.junkCategories
-        let done = cats.filter { !store.pending.contains($0) }.count
-        let fraction = cats.isEmpty ? 0 : Double(done) / Double(cats.count)
+        let categories = store.junkCategories
+        let pending = store.pending
+        let finished = categories.filter { !pending.contains($0) }
+        // A rescan retains the previous results until each job returns.
+        let found = finished.reduce(Int64(0)) { $0 + store.size($1) }
+        let active = !reduceMotion && phase == .active && !pending.isEmpty
 
         ScrollView {
-            VStack(spacing: 0) {
-                Spacer(minLength: 20)
-                OrbView(size: 104, scanning: true)
-                    .padding(.top, 30)
-                    .padding(.bottom, 28)
-
-                Text("Scanning your Mac")
-                    .font(Theme.sans(26, .semibold))
-                    .tracking(-0.6)
-                    .foregroundStyle(Theme.text)
-                    .appear(0.05)
-
-                // Running total.
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text("Found").font(Theme.sans(15)).foregroundStyle(Theme.muted)
-                    Text(parts.value)
-                        .font(Theme.mono(15, .semibold))
-                        .foregroundStyle(Theme.text)
-                        .contentTransition(.numericText())
-                    Text(parts.unit).font(Theme.sans(15)).foregroundStyle(Theme.muted)
-                }
-                .padding(.top, 8)
-                .animation(.snappy, value: store.reclaimable)
-                .appear(0.1)
-
-                // Progress across categories + elapsed time.
-                VStack(spacing: 8) {
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            Capsule().fill(Theme.text.opacity(0.08))
-                            Capsule()
-                                .fill(LinearGradient(colors: [Theme.blue, Theme.teal], startPoint: .leading, endPoint: .trailing))
-                                .frame(width: max(8, geo.size.width * max(fraction, 0.04)))
-                                .animation(.spring(duration: 0.6), value: fraction)
-                            // Shimmer on the bar so it never looks frozen.
-                            ScanLine().clipShape(Capsule())
-                        }
+            VStack(spacing: 24) {
+                VStack(spacing: 0) {
+                    ScanPearl(active: active)
+                    Text("Scanning your Mac")
+                        .font(Theme.sans(27, .semibold)).tracking(-0.7)
+                        .multilineTextAlignment(.center)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text("Found").foregroundStyle(Theme.muted)
+                        Text(Fmt.bytes(found)).fontWeight(.semibold).monospacedDigit()
                     }
-                    .frame(width: 380, height: 6)
+                    .font(Theme.sans(17))
+                    .transaction { $0.animation = nil }
+                    .padding(.top, 6)
+                    ScanProgressLine(done: finished.count, total: categories.count, active: active)
+                        .padding(.top, 22)
                     HStack {
-                        Text(trf("%lld of %lld checked", done, cats.count))
-                            .contentTransition(.numericText())
+                        Text(trf("%lld of %lld checked", finished.count, categories.count))
+                            .monospacedDigit()
                         Spacer()
-                        TimelineView(.periodic(from: .now, by: 1)) { _ in
-                            Text(elapsed).monospacedDigit()
-                        }
+                        ScanClock(start: store.scanStarted)
                     }
-                    .font(Theme.sans(11.5))
-                    .foregroundStyle(Theme.faint)
-                    .frame(width: 380)
+                    .font(Theme.sans(12.5, .medium)).foregroundStyle(Theme.muted)
+                    .padding(.top, 9)
+                    ScanLocation().padding(.top, 14)
                 }
-                .padding(.top, 18)
-                .appear(0.15)
+                .frame(maxWidth: 520)
 
-                // Live trail: folders looked at and the one being read right now.
-                VStack(spacing: 4) {
-                    Text(trf("%@ folders looked at", store.scanLive.files.formatted(.number.locale(Lang.locale))))
-                        .font(Theme.sans(12, .medium))
-                        .foregroundStyle(Theme.muted)
-                        .contentTransition(.numericText())
-                    Text(Fmt.tilde(store.scanLive.path))
-                        .font(Theme.mono(11))
-                        .foregroundStyle(Theme.faint)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: 460)
-                        .id(store.scanLive.path)
-                        .transition(.opacity)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 251), spacing: 22)], spacing: 0) {
+                    ForEach(Array(categories.enumerated()), id: \.element) { index, category in
+                        let waiting = pending.contains(category)
+                        ScanCategoryRow(category: category, pending: waiting,
+                                        size: waiting ? 0 : store.size(category), active: active)
+                            .appear(0.025 * Double(min(index, 8)))
+                    }
                 }
-                .animation(.easeOut(duration: 0.15), value: store.scanLive.path)
-                .padding(.top, 14)
-                .appear(0.2)
-
-            // Categories as tiles across the width: they fill in one by one as each one is checked.
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 200, maximum: 260), spacing: 10)], spacing: 10) {
-                ForEach(Array(cats.enumerated()), id: \.element) { i, c in
-                    ScanCategoryTile(category: c, pending: store.pending.contains(c), size: store.size(c))
-                        .appear(0.3 + Double(i) * 0.04)
-                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 5)
+                .card(radius: 18)
             }
-            .frame(maxWidth: 780)
-            .padding(.horizontal, 32)
-            .padding(.top, 18)
-                Spacer(minLength: 20)
-            }
-        .frame(maxWidth: .infinity)
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 28)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 1040)
+            .frame(maxWidth: .infinity)
         }
-        .scrollIndicators(.never)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private var elapsed: String {
-        let s = Int(Date().timeIntervalSince(store.scanStarted ?? Date()))
-        return String(format: "%d:%02d", s / 60, s % 60)
     }
 }
 
-/// One category on the scan screen: a card that switches from spinner to checkmark and shows its size.
-private struct ScanCategoryTile: View {
+/// Keep the original mark intact. The reflection, lift and contact shadow share a clock.
+private struct ScanPearl: View {
+    let active: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !active)) { tick in
+            let t = active ? tick.date.timeIntervalSinceReferenceDate : 0
+            let lift = sin(t * 2 * .pi / 3.6)
+            let light = (t / 3.6).truncatingRemainder(dividingBy: 1)
+            ZStack {
+                Ellipse()
+                    .fill(RadialGradient(colors: [.black.opacity(scheme == .dark ? 0.5 : 0.2), .clear],
+                                         center: .center, startRadius: 0, endRadius: 64))
+                    .frame(width: 128, height: 128)
+                    .scaleEffect(x: 1 - 0.15 * lift, y: 0.14)
+                    .opacity(0.82 - 0.16 * lift)
+                    .offset(y: 76)
+                OrbView(size: 128, animated: active, glow: false)
+                    .overlay {
+                        if active {
+                            LinearGradient(colors: [.clear, .white.opacity(scheme == .dark ? 0.46 : 0.18), .clear],
+                                           startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 56, height: 220)
+                                .rotationEffect(.degrees(28))
+                                .offset(x: 300 * light - 150)
+                                .frame(width: 128, height: 128)
+                                .clipShape(BittenCircle(bite: 1))
+                        }
+                    }
+                    .offset(y: -5 - 4 * lift)
+            }
+            .transaction { $0.animation = nil }
+        }
+        .frame(height: 192)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
+    }
+}
+
+/// Only completed categories advance the fill. The moving glint indicates ongoing activity.
+private struct ScanProgressLine: View {
+    let done: Int
+    let total: Int
+    let active: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width * CGFloat(done) / CGFloat(max(1, total))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.text.opacity(0.09))
+                Capsule()
+                    .fill(LinearGradient(colors: [Theme.blue, Theme.cyan], startPoint: .leading, endPoint: .trailing))
+                    .frame(width: width)
+                    .animation(active ? .smooth(duration: 0.38) : nil, value: done)
+                if active {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30)) { tick in
+                        let progress = (tick.date.timeIntervalSinceReferenceDate / 2.0).truncatingRemainder(dividingBy: 1)
+                        LinearGradient(colors: [.clear, .white.opacity(0.36), .clear],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 110)
+                            .offset(x: (proxy.size.width + 110) * progress - 110)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .clipShape(Capsule())
+        }
+        .frame(height: 6)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct ScanClock: View {
+    let start: Date?
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = max(0, Int(context.date.timeIntervalSince(start ?? context.date)))
+            Label(String(format: "%d:%02d", seconds / 60, seconds % 60), systemImage: "stopwatch")
+                .labelStyle(.titleAndIcon).monospacedDigit()
+        }
+    }
+}
+
+private struct ScanLocation: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        let snapshot = store.scanLive
+        VStack(spacing: 6) {
+            Label {
+                Text(verbatim: snapshot.path.isEmpty ? "—" : Fmt.tilde(snapshot.path))
+                    .font(Theme.mono(11.5)).lineLimit(1).truncationMode(.middle)
+                    .help(snapshot.path)
+            } icon: {
+                Image(systemName: "folder").font(.system(size: 12))
+            }
+            .labelStyle(.titleAndIcon)
+            Text(trf("%@ folders looked at", snapshot.files.formatted(.number.locale(Lang.locale))))
+                .font(Theme.sans(11.5)).monospacedDigit()
+        }
+        .foregroundStyle(Theme.muted)
+        .transaction { $0.animation = nil }
+    }
+}
+
+private struct ScanCategoryRow: View {
     let category: CategoryID
     let pending: Bool
     let size: Int64
+    let active: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                if pending {
-                    Spinner(size: 12)
-                } else {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Theme.green)
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+        HStack(spacing: 9) {
+            IconTile(symbol: category.tileSymbol, color: category.color, size: 28)
+                .opacity(pending ? 0.65 : 1)
+            Text(tr(category.title))
+                .font(Theme.sans(12.5, .medium)).lineLimit(2)
+                .foregroundStyle(pending ? Theme.muted : Theme.text)
+            Spacer(minLength: 2)
+            if pending {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(Theme.muted)
+                    .symbolEffect(.variableColor.iterative, options: .repeating, isActive: active)
+                    .accessibilityLabel(tr("Scanning"))
+            } else {
+                HStack(spacing: 7) {
+                    Text(Fmt.bytes(size)).monospacedDigit().font(Theme.sans(12.5, .semibold))
+                        .foregroundStyle(size > 0 ? Theme.text : Theme.faint)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.green)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                 }
+                .fixedSize()
+                .transition(.opacity)
             }
-            .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(tr(category.title))
-                    .font(Theme.sans(13, .medium))
-                    .foregroundStyle(pending ? Theme.muted : Theme.text)
-                    .lineLimit(1)
-                Text(pending ? "—" : Fmt.bytes(size))
-                    .font(Theme.mono(12))
-                    .foregroundStyle(!pending && size > 0 ? Theme.blue : Theme.faint)
-                    .contentTransition(.numericText())
-            }
-            Spacer(minLength: 0)
-            Image(systemName: category.symbol)
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.faint)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(highlighted: !pending && size > 0)
-        .scaleEffect(pending ? 0.985 : 1)
-        .opacity(pending ? 0.8 : 1)
-        .animation(.spring(duration: 0.5, bounce: 0.25), value: pending)
+        .frame(minHeight: 46)
+        .animation(active ? .snappy(duration: 0.25) : nil, value: pending)
     }
 }

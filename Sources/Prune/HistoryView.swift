@@ -17,18 +17,26 @@ struct HistoryView: View {
 
                 if store.history.isEmpty {
                     VStack(spacing: 10) {
-                        IconTile(symbol: "clock.arrow.circlepath", color: Theme.blue, size: 44)
-                        Text("Nothing cleaned yet").font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text)
+                        ToolArtwork(symbol: "clock.arrow.circlepath", tint: Theme.blue)
+                        Text("Nothing cleaned yet").font(Theme.sans(20, .semibold)).foregroundStyle(Theme.text)
                         Text("After you clean, it shows up here and you can undo it.")
                             .font(Theme.sans(13)).foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 60)
-                    .card()
+                    .padding(.vertical, 100)
+                    .appear()
                 } else {
                     HistorySummary(entries: store.history).appear()
                     ForEach(Array(store.history.enumerated()), id: \.element.id) { i, entry in
-                        EntryCard(entry: entry).appear(Double(min(i, 8)) * 0.05)
+                        HStack(alignment: .top, spacing: 14) {
+                            VStack(spacing: 5) {
+                                Circle().fill(entry.inTrashSize > 0 ? Theme.amber : Theme.muted).frame(width: 8, height: 8)
+                                if i + 1 < store.history.count {
+                                    Rectangle().fill(Theme.borderStrong).frame(width: 1).padding(.bottom, -24)
+                                }
+                            }.padding(.top, 26)
+                            EntryCard(entry: entry)
+                        }.appear(Double(min(i, 8)) * 0.04)
                     }
                 }
             }
@@ -56,10 +64,10 @@ private struct HistorySummary: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            stat(tr("Cleanings"), "\(entries.count)")
-            stat(tr("Freed for good"), Fmt.bytes(sum([.deleted, .pruned])))
-            stat(tr("In the Trash now"), Fmt.bytes(sum([.inTrash, .untracked])))
-            stat(tr("Put back"), Fmt.bytes(sum([.restored])))
+            stat("clock.arrow.circlepath", Theme.blue, tr("Cleanings"), "\(entries.count)")
+            stat("internaldrive", Theme.teal, tr("Freed for good"), Fmt.bytes(sum([.deleted, .pruned])))
+            stat("trash", Theme.amber, tr("In the Trash now"), Fmt.bytes(sum([.inTrash, .untracked])))
+            stat("arrow.uturn.backward", Theme.green, tr("Put back"), Fmt.bytes(sum([.restored])))
         }
     }
 
@@ -67,9 +75,11 @@ private struct HistorySummary: View {
         entries.flatMap(\.items).filter { states.contains($0.state) }.reduce(0) { $0 + $1.size }
     }
 
-    private func stat(_ title: String, _ value: String) -> some View {
+    private func stat(_ symbol: String, _ tint: Color, _ title: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(Theme.sans(18, .semibold)).foregroundStyle(Theme.text)
+            Image(systemName: symbol).foregroundStyle(tint).padding(.bottom, 5)
+            Text(value).font(Theme.sans(20, .semibold)).foregroundStyle(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText())
             Text(title).font(Theme.sans(12)).foregroundStyle(Theme.muted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -79,6 +89,7 @@ private struct HistorySummary: View {
 }
 
 private struct EntryCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Store.self) private var store
     let entry: HistoryEntry
     @State private var open = false
@@ -108,7 +119,7 @@ private struct EntryCard: View {
                     }
                     .buttonStyle(PruneButtonStyle(kind: .primary, height: 30))
                 }
-                Button { withAnimation(.snappy(duration: 0.3)) { open.toggle() } } label: {
+                Button { withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.08)) { open.toggle() } } label: {
                     Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
                         .rotationEffect(.degrees(open ? 180 : 0))
                         .foregroundStyle(Theme.muted)
@@ -144,7 +155,7 @@ private struct EntryCard: View {
                     }
                 }
                 .padding(.vertical, 6)
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -10)))
             }
         }
         .card()

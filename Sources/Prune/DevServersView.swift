@@ -56,18 +56,19 @@ struct DevServersView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if shown.isEmpty {
                     VStack(spacing: 12) {
-                        IconTile(symbol: "checkmark", color: Theme.green, size: 44)
+                        ToolArtwork(symbol: "terminal", tint: Theme.green)
                         Text("No dev servers running").font(Theme.sans(14, .semibold)).foregroundStyle(Theme.text)
                         Text("Nothing is listening on a port right now.").font(Theme.sans(13)).foregroundStyle(Theme.muted)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView {
+                        let peak = shown.map(\.memoryBytes).max() ?? 0
                         LazyVStack(spacing: 0) {
                             ForEach(Array(shown.enumerated()), id: \.element.id) { i, s in
                                 VStack(spacing: 0) {
                                     if i > 0 { Hairline() }
-                                    DevServerRow(server: s, error: errors[s.pid]) { confirming = s }
+                                    DevServerRow(server: s, peak: peak, error: errors[s.pid]) { confirming = s }
                                 }
                                 .appear(Double(min(i, 14)) * 0.025)
                                 .transition(.opacity.combined(with: .move(edge: .trailing)))
@@ -143,6 +144,7 @@ struct DevServersView: View {
 
 private struct DevServerRow: View {
     let server: DevServer
+    let peak: Int64
     let error: String?
     let onStop: () -> Void
     @State private var hovering = false
@@ -176,9 +178,11 @@ private struct DevServerRow: View {
                     .font(Theme.sans(11.5)).foregroundStyle(Theme.muted)
                 }
                 Spacer(minLength: 12)
-                Text(Fmt.bytes(server.memoryBytes))
-                    .font(Theme.mono(13, .medium)).foregroundStyle(Theme.text)
-                    .frame(width: 80, alignment: .trailing)
+                VStack(alignment: .trailing, spacing: 7) {
+                    Text(Fmt.bytes(server.memoryBytes)).font(Theme.sans(13, .semibold)).monospacedDigit()
+                    ShareTrack(fraction: Double(server.memoryBytes) / Double(max(1, peak)), tint: server.kind.color)
+                }
+                .frame(width: 88, alignment: .trailing)
                 if let port = server.ports.first {
                     Button("Open") {
                         if let url = URL(string: "http://localhost:\(port)") { NSWorkspace.shared.open(url) }
@@ -189,7 +193,7 @@ private struct DevServerRow: View {
                     .buttonStyle(PruneButtonStyle(kind: .secondary, height: 28))
             }
             .padding(.horizontal, 16)
-            .frame(height: 64)
+            .frame(height: 80)
 
             if let error {
                 HStack(spacing: 6) {

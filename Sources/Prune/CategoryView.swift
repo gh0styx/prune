@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct CategoryView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Store.self) private var store
     let category: CategoryID
     @State private var query = ""
@@ -28,14 +29,15 @@ struct CategoryView: View {
 
     private func sortHeader(_ title: String, _ key: SortKey) -> some View {
         Button {
-            withAnimation(.snappy(duration: 0.3)) {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) {
                 if sortKey == key { ascending.toggle() } else { sortKey = key; ascending = key == .name }
             }
         } label: {
             HStack(spacing: 4) {
                 SectionLabel(text: title)
                 if sortKey == key {
-                    Image(systemName: ascending ? "chevron.up" : "chevron.down")
+                    Image(systemName: "chevron.down")
+                        .rotationEffect(.degrees(ascending ? 180 : 0))
                         .font(.system(size: 8, weight: .bold))
                         .foregroundStyle(Theme.muted)
                 }
@@ -48,11 +50,6 @@ struct CategoryView: View {
     var body: some View {
         let items = store.items(category)
         let selected = store.selected(in: category)
-        // Select all covers only what it would tick: check-first items are ticked one by one.
-        let removable = items.filter { !$0.reportOnly && !$0.checkFirst }
-        let selectedRemovable = selected.filter { !$0.checkFirst }
-        let allState: Bool? = selectedRemovable.isEmpty ? false : selectedRemovable.count == removable.count ? true : nil
-
         VStack(alignment: .leading, spacing: 0) {
             PageHeader(title: category.title, subtitle: category.blurb) {
                 if category == .largeFiles {
@@ -77,6 +74,80 @@ struct CategoryView: View {
             .padding(.top, 14)
             .padding(.bottom, 20)
 
+            if category == .largeFiles && store.items[.largeFiles] == nil && !store.isMappingDisk && !store.isFindingLargeFiles {
+                largeFilesPrompt
+            } else {
+                results
+            }
+        }
+    }
+
+    private var largeFilesPrompt: some View {
+        VStack(spacing: 12) {
+            ToolArtwork(symbol: "doc.text.magnifyingglass", tint: Theme.blue)
+                .padding(.bottom, 4)
+            Text("Find your largest files")
+                .font(Theme.sans(22, .semibold)).foregroundStyle(Theme.text)
+            Text(trf("Looks for files over %lld MB. Skips app data, so nothing here breaks an app.", Prefs.largeFileMB))
+                .font(Theme.sans(13)).foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 420)
+            HStack(spacing: 8) {
+                Button { store.findLargeFiles() } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .bold))
+                        Text("Find large files")
+                    }
+                }
+                .buttonStyle(PruneButtonStyle(kind: .primary, height: 36))
+                Button("Map the whole disk") { store.mapDisk() }
+                    .buttonStyle(PruneButtonStyle(kind: .secondary, height: 36))
+            }
+            .padding(.top, 6)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 14)
+    }
+
+    private var results: some View {
+        let items = store.items(category)
+        let selected = store.selected(in: category)
+        let visible = filtered
+        let total = store.size(category)
+        let selectedBytes = selected.reduce(Int64(0)) { $0 + $1.size }
+        // Select all covers only what it would tick: check-first items are ticked one by one.
+        let removable = items.filter { !$0.reportOnly && !$0.checkFirst }
+        let selectedRemovable = selected.filter { !$0.checkFirst }
+        let allState: Bool? = selectedRemovable.isEmpty ? false : selectedRemovable.count == removable.count ? true : nil
+
+        return VStack(spacing: 0) {
+            if !items.isEmpty {
+                HStack(spacing: 16) {
+                    IconTile(symbol: category.tileSymbol, color: category.color, size: 42)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(Fmt.bytes(total)).font(Theme.sans(22, .semibold)).monospacedDigit()
+                        Text(plural(items.count, .item)).font(Theme.sans(12)).foregroundStyle(Theme.muted)
+                    }
+                    Spacer(minLength: 8)
+                    if total > 0 {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text("Selected").foregroundStyle(Theme.muted)
+                                Spacer()
+                                Text(Fmt.bytes(selectedBytes)).fontWeight(.semibold).monospacedDigit()
+                                    .contentTransition(.numericText(value: Double(selectedBytes)))
+                                    .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: selectedBytes)
+                            }
+                            .font(Theme.sans(12))
+                            ShareTrack(fraction: Double(selectedBytes) / Double(total), tint: category.color)
+                        }
+                        .frame(maxWidth: 240)
+                    }
+                }
+                .padding(.horizontal, 18).padding(.vertical, 13).card()
+                .padding(.horizontal, 32).padding(.bottom, 12)
+            }
+
             HStack(spacing: 12) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
@@ -90,7 +161,8 @@ struct CategoryView: View {
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 34)
-                .frame(maxWidth: 360)
+                .frame(maxWidth: searchFocused ? 430 : 340)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: searchFocused)
                 .card(radius: 8, highlighted: searchFocused)
                 .background {
                     Button("") { searchFocused = true }
@@ -100,11 +172,10 @@ struct CategoryView: View {
 
                 Spacer()
                 HStack(spacing: 6) {
-                    Text(plural(items.count, .item)).foregroundStyle(Theme.muted)
-                    Text("·").foregroundStyle(Theme.faint)
-                    Text(Fmt.bytes(store.size(category))).foregroundStyle(Theme.text)
+                    if !query.isEmpty {
+                        Text(plural(visible.count, .item)).foregroundStyle(Theme.muted)
+                    }
                     if store.reportOnlySize(category) > 0 {
-                        Text("·").foregroundStyle(Theme.faint)
                         Text(trf("%@ not counted", Fmt.bytes(store.reportOnlySize(category))))
                             .foregroundStyle(Theme.muted)
                             .help(tr("Shown for information. Prune does not remove these, so they are not in the reclaimable total."))
@@ -148,41 +219,18 @@ struct CategoryView: View {
                     MessengerCacheCard()
                     Hairline()
                 }
-                if category == .largeFiles && store.items[.largeFiles] == nil && !store.isMappingDisk && !store.isFindingLargeFiles {
-                    VStack(spacing: 12) {
-                        IconTile(symbol: "doc.text.magnifyingglass", color: Theme.blue, size: 48)
-                            .padding(.bottom, 4)
-                        Text("Find your largest files")
-                            .font(Theme.sans(16, .semibold)).foregroundStyle(Theme.text)
-                        Text(trf("Looks for files over %lld MB. Skips app data, so nothing here breaks an app.", Prefs.largeFileMB))
-                            .font(Theme.sans(13)).foregroundStyle(Theme.muted)
-                        HStack(spacing: 8) {
-                            Button { store.findLargeFiles() } label: {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .bold))
-                                    Text("Find large files")
-                                }
-                            }
-                            .buttonStyle(PruneButtonStyle(kind: .primary, height: 36))
-                            Button("Map the whole disk") { store.mapDisk() }
-                                .buttonStyle(PruneButtonStyle(kind: .secondary, height: 36))
-                        }
-                        .padding(.top, 6)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.vertical, 60)
-                } else if category == .docker && (store.dockerStatus == .notRunning || store.dockerStatus == .notInstalled) {
+                if category == .docker && (store.dockerStatus == .notRunning || store.dockerStatus == .notInstalled) {
                     DockerState(status: store.dockerStatus)
                 } else if category == .largeFiles && (store.isMappingDisk || store.isFindingLargeFiles) {
                     MappingProgress(title: "Finding large files", boxed: false)
                 } else if store.pending.contains(category) && items.isEmpty {
                     SkeletonRows()
-                } else if filtered.isEmpty {
+                } else if visible.isEmpty {
                     EmptyState(searching: !query.isEmpty)
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            ForEach(Array(filtered.enumerated()), id: \.element.id) { i, item in
+                            ForEach(Array(visible.enumerated()), id: \.element.id) { i, item in
                                 if i > 0 { Hairline() }
                                 ItemRow(item: item, selected: store.selection.contains(item.id))
                                     .onTapGesture { store.toggle(item) }
@@ -202,6 +250,7 @@ struct CategoryView: View {
 }
 
 struct ItemRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Store.self) private var store
     let item: CleanItem
     let selected: Bool
@@ -223,6 +272,11 @@ struct ItemRow: View {
                 } else {
                     CheckBox(state: selected)
                 }
+                Image(systemName: item.category.tileSymbol)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(selected ? item.category.color : Theme.muted)
+                    .symbolEffect(.bounce, value: !reduceMotion && selected)
+                    .frame(width: 22)
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 8) {
                         Text(item.nameLabel)
@@ -278,6 +332,14 @@ struct ItemRow: View {
             .padding(.horizontal, 16)
             .frame(height: 56)
         }
+        .background(selected ? Theme.text.opacity(0.045) : .clear)
+        .overlay(alignment: .leading) {
+            if selected {
+                Capsule().fill(Theme.text).frame(width: 3, height: 28).allowsHitTesting(false)
+                    .transition(.scale(scale: 0.35).combined(with: .opacity))
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: selected)
         .contextMenu { ItemMenu(item: item) }
     }
 }
@@ -366,7 +428,7 @@ private struct DockerState: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.vertical, 60)
+        .padding(.vertical, 14)
     }
 
     static func launchDocker() {
@@ -383,7 +445,7 @@ private struct EmptyState: View {
     let searching: Bool
     var body: some View {
         VStack(spacing: 10) {
-            IconTile(symbol: searching ? "magnifyingglass" : "checkmark", color: Theme.green, size: 40)
+            ToolArtwork(symbol: searching ? "magnifyingglass" : "checkmark", tint: Theme.green)
             Text(searching ? "No matches" : "Nothing to clean here")
                 .font(Theme.sans(14, .semibold))
                 .foregroundStyle(Theme.text)

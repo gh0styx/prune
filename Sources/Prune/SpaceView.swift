@@ -1,7 +1,11 @@
 import SwiftUI
 
 struct SpaceView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(Store.self) private var store
+
+    @State private var zoomOrigin = UnitPoint.center
+    @State private var hovered: ObjectIdentifier?
 
     var body: some View {
         let _ = store.treeVersion
@@ -30,13 +34,17 @@ struct SpaceView: View {
                     .padding(.horizontal, 32)
                     .padding(.bottom, 12)
 
-                TreemapView(node: focus)
+                TreemapView(node: focus, hovered: $hovered, zoomOrigin: $zoomOrigin)
                     .id([focus.id.hashValue, store.treeVersion])
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .scale(scale: 0.76, anchor: zoomOrigin).combined(with: .opacity),
+                        removal: .opacity))
                     .frame(height: 300)
+                    .onChange(of: focus.id) { hovered = nil; zoomOrigin = .center }
                     .padding(.horizontal, 32)
                     .padding(.bottom, 14)
 
-                NodeList(node: focus)
+                NodeList(hovered: $hovered, node: focus)
                     .id([focus.id.hashValue, store.treeVersion])
                     .padding(.horizontal, 32)
                     .padding(.bottom, 28)
@@ -107,19 +115,25 @@ private struct Breadcrumbs: View {
 struct TreemapView: View {
     @Environment(Store.self) private var store
     let node: DiskNode
-    @State private var hovered: ObjectIdentifier?
+    @Binding var hovered: ObjectIdentifier?
+    @Binding var zoomOrigin: UnitPoint
 
     var body: some View {
-        let shown = Array(node.children.filter { $0.size > 0 }.prefix(48))
+        let shown = Array(node.children.enumerated().lazy.filter { $0.element.size > 0 }.prefix(48))
         GeometryReader { geo in
-            let rects = Squarify.layout(shown.map { Double($0.size) },
+            let rects = Squarify.layout(shown.map { Double($0.element.size) },
                                         in: CGRect(origin: .zero, size: geo.size).insetBy(dx: 6, dy: 6))
             ZStack(alignment: .topLeading) {
-                ForEach(Array(zip(shown, rects).enumerated()), id: \.element.0.id) { i, pair in
-                    let (child, rect) = pair
+                ForEach(Array(zip(shown, rects)), id: \.0.element.id) { indexed, rect in
+                    let (i, child) = indexed
                     Tile(node: child, rect: rect, hovered: hovered == child.id, index: i)
                         .onHover { hovered = $0 ? child.id : (hovered == child.id ? nil : hovered) }
-                        .onTapGesture { if child.isDrillable { store.focus(child) } }
+                        .onTapGesture {
+                            guard child.isDrillable else { return }
+                            zoomOrigin = UnitPoint(x: rect.midX / max(1, geo.size.width),
+                                                   y: rect.midY / max(1, geo.size.height))
+                            store.focus(child)
+                        }
                         .contextMenu { NodeMenu(node: child) }
                 }
             }
@@ -127,9 +141,9 @@ struct TreemapView: View {
         .card()
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay(alignment: .bottomLeading) {
-            if let h = shown.first(where: { $0.id == hovered }) {
+            if let (index, h) = shown.first(where: { $0.element.id == hovered }) {
                 HStack(spacing: 8) {
-                    Image(systemName: h.kind.symbol).foregroundStyle(h.kind.color)
+                    Image(systemName: h.kind.symbol).foregroundStyle(h.kind.tint(index))
                     Text(h.name).foregroundStyle(Theme.text)
                     Text(Fmt.bytes(h.size)).font(Theme.mono(12)).foregroundStyle(Theme.muted)
                     if h.isDrillable { Text("click to open").foregroundStyle(Theme.faint) }
@@ -150,36 +164,41 @@ struct TreemapView: View {
         let rect: CGRect
         let hovered: Bool
         let index: Int
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var shown = false
 
         var body: some View {
             let r = rect.insetBy(dx: 1.5, dy: 1.5)
             let color = node.kind.tint(index)
             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(color.opacity(hovered ? 0.34 : 0.18))
+                .fill(LinearGradient(colors: [color.opacity(hovered ? 0.4 : 0.24), color.opacity(hovered ? 0.24 : 0.1)], startPoint: .topLeading, endPoint: .bottomTrailing))
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .strokeBorder(color.opacity(hovered ? 0.9 : 0.4), lineWidth: 1))
                 .overlay(alignment: .topLeading) {
-                    if r.width > 64 && r.height > 34 {
+                    if r.width > 64 && r.height > 32 {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(node.name)
                                 .font(Theme.sans(12, .medium))
                                 .foregroundStyle(Theme.text)
                                 .lineLimit(1)
-                            Text(Fmt.bytes(node.size))
-                                .font(Theme.mono(11))
-                                .foregroundStyle(Theme.muted)
+                            if r.height >= 49 {
+                                Text(Fmt.bytes(node.size))
+                                    .font(Theme.mono(11))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .foregroundStyle(Theme.muted)
+                            }
                         }
                         .padding(8)
                     }
                 }
                 .frame(width: max(r.width, 0), height: max(r.height, 0))
-                .scaleEffect(shown ? (hovered ? 1.02 : 1) : 0.6, anchor: .center)
-                .opacity(shown ? 1 : 0)
+                .scaleEffect(reduceMotion || shown ? 1 : 0.92)
+                .opacity(reduceMotion || shown ? 1 : 0.7)
                 .offset(x: r.minX, y: r.minY)
-                .animation(.spring(duration: 0.25, bounce: 0.3), value: hovered)
+                .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: hovered)
                 .onAppear {
-                    withAnimation(.spring(duration: 0.5, bounce: 0.22).delay(Double(min(index, 30)) * 0.018)) { shown = true }
+                    withAnimation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.12).delay(Double(min(index, 12)) * 0.009)) { shown = true }
                 }
         }
     }
@@ -188,6 +207,7 @@ struct TreemapView: View {
 // MARK: List
 
 private struct NodeList: View {
+    @Binding var hovered: ObjectIdentifier?
     @Environment(Store.self) private var store
     let node: DiskNode
 
@@ -208,6 +228,11 @@ private struct NodeList: View {
                     ForEach(Array(node.children.enumerated()), id: \.element.id) { i, child in
                         if i > 0 { Hairline() }
                         NodeRow(node: child, parentSize: node.size, index: i)
+                            .background(hovered == child.id ? child.kind.tint(i).opacity(0.1) : .clear)
+                            .onHover { inside in
+                                if inside { hovered = child.id }
+                                else if hovered == child.id { hovered = nil }
+                            }
                             .onTapGesture { if child.isDrillable { store.focus(child) } }
                             .appear(Double(min(i, 14)) * 0.025)
                             .contextMenu { NodeMenu(node: child) }
@@ -361,12 +386,32 @@ enum FullDiskAccess {
 struct MapPrompt: View {
     @Environment(Store.self) private var store
 
+    private func block(_ symbol: String, _ tint: Color, _ index: Int) -> some View {
+        RoundedRectangle(cornerRadius: 11, style: .continuous)
+            .fill(tint.opacity(0.15)).strokeBorder(tint.opacity(0.42))
+            .overlay {
+                Image(systemName: symbol).font(.system(size: index == 0 ? 38 : 20)).foregroundStyle(tint.gradient)
+            }
+            .appear(Double(index) * 0.065)
+    }
+
     var body: some View {
         VStack(spacing: 14) {
-            IconTile(symbol: "square.split.2x2.fill", color: Theme.blue, size: 52)
-                .padding(.bottom, 6)
+            HStack(spacing: 5) {
+                block("folder.fill", Theme.blue, 0)
+                VStack(spacing: 5) {
+                    block("photo.fill", Theme.teal, 1)
+                    HStack(spacing: 5) {
+                        block("doc.fill", Theme.amber, 2)
+                        block("music.note", Theme.pink, 3)
+                    }
+                }
+            }
+            .frame(width: 224, height: 126)
+            .accessibilityHidden(true)
+            .padding(.bottom, 12)
             Text("Map your disk")
-                .font(Theme.sans(18, .semibold))
+                .font(Theme.sans(23, .semibold))
                 .foregroundStyle(Theme.text)
             Text("See which folders take the most space and drill into them.\nTakes about a minute and reads only file sizes.")
                 .font(Theme.sans(13))
@@ -378,10 +423,9 @@ struct MapPrompt: View {
                     Text("Map my disk")
                 }
             }
-            .buttonStyle(PruneButtonStyle(kind: .primary, height: 36))
+            .buttonStyle(PruneButtonStyle(kind: .primary, height: 40))
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .card()
     }
 }
