@@ -62,10 +62,84 @@ enum Commands {
 
     // MARK: scan
 
+    private static func scanAccess(projectOnly: Bool) -> String {
+        guard !projectOnly else { return "scope-only" }
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let protected = ["Library/Safari", "Library/Mail", "Library/Messages"]
+        var checked = false
+        for path in protected {
+            // Check whether directory access is available without collecting file names or reading file contents.
+            let url = home.appending(path: path, directoryHint: .isDirectory)
+            let fd = open(url.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+            if fd >= 0 {
+                checked = true
+                close(fd)
+            } else if errno == EPERM || errno == EACCES {
+                return "limited"
+            }
+        }
+        return checked ? "checked" : "unknown"
+    }
+
     static func scan(_ o: Options) {
         let cats = Groups.resolve(o.names, default: CategoryID.junk)
+        if o.json {
+            for root in o.roots {
+                let fd = open(root.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+                guard fd >= 0 else { fail("can't read project folder: \(root.path)") }
+                close(fd)
+            }
+        }
         note("Scanning…")
-        let found = Catalog.scan(cats, scanner: scanner(o))
+        let found = Catalog.scan(cats, scanner: scanner(o), localDockerOnly: o.json)
+        if o.json {
+            struct Entry: Encodable {
+                let name: String
+                let path: String
+                let bytes: Int64
+                let kind: String
+                let canReveal: Bool
+                let canTrash: Bool
+
+                init(_ item: CleanItem) {
+                    name = item.name
+                    path = item.url.isFileURL ? item.url.path : item.url.absoluteString
+                    bytes = item.size
+                    kind = item.kind
+                    canReveal = item.url.isFileURL && item.command == nil
+                    canTrash = canReveal && !item.reportOnly && !item.checkFirst && item.url.pathExtension.lowercased() != "app"
+                }
+            }
+            struct Section: Encodable {
+                let id: String
+                let count: Int
+                let bytes: Int64
+                let entries: [Entry]
+
+                init(id: String, items: [CleanItem], limit: Int) {
+                    self.id = id
+                    count = items.count
+                    bytes = items.reduce(0) { $0 + $1.size }
+                    entries = items.sorted { $0.size > $1.size }.prefix(limit).map(Entry.init)
+                }
+            }
+            struct Report: Encodable {
+                let candidateBytes: Int64
+                let access: String
+                let sections: [Section]
+            }
+            let sections = Groups.table.compactMap { group -> Section? in
+                let items = group.cats.flatMap { found[$0] ?? [] }.filter { !$0.reportOnly }
+                return items.isEmpty ? nil : Section(id: group.name, items: items, limit: o.top)
+            }
+            let reported = cats.flatMap { found[$0] ?? [] }.filter(\.reportOnly)
+            let projectOnly = cats.isSubset(of: [.nodeModules, .buildArtifacts])
+            sayJSON(Report(candidateBytes: sections.reduce(0) { $0 + $1.bytes },
+                           access: scanAccess(projectOnly: projectOnly),
+                           sections: sections + (reported.isEmpty ? [] :
+                               [Section(id: "report-only", items: reported, limit: o.top)])))
+            return
+        }
         var total: Int64 = 0
         say(Style.bold("Reclaimable space"))
         for g in Groups.table where g.cats.contains(where: { cats.contains($0) }) {
@@ -135,12 +209,13 @@ enum Commands {
     // MARK: removal
 
     /// Prints the plan, then moves the items to the Trash when --yes was given.
-    static func execute(_ plan: [CleanItem], _ o: Options) -> Int32 {
+    static func execute(_ plan: [CleanItem], _ o: Options,
+                        reviewed: [String: FileIdentity]? = nil) -> Int32 {
         guard !plan.isEmpty else {
             say("Nothing to remove.")
             return 0
         }
-        printPlan(plan)
+        if !o.json || reviewed == nil { printPlan(plan) }
         let total = plan.reduce(Int64(0)) { $0 + $1.size }
         guard o.yes else {
             say("\nDry run: nothing was removed. Would free " + Style.bold(bytes(total)) + ".")
@@ -166,8 +241,20 @@ enum Commands {
             signal(SIGINT, oldInterrupt)
             signal(SIGTERM, oldTerminate)
         }
-        let result = Trasher.trash(plan, shouldStop: { progress.interrupted }) { progress.add($0) }
-        if !progress.flush() {
+        let result = Trasher.trash(plan, shouldStop: { progress.interrupted }, reviewed: reviewed) { progress.add($0) }
+        let historySaved = progress.flush()
+        if o.json, reviewed != nil {
+            struct Outcome: Encodable {
+                let moved: Int
+                let skipped: Int
+                let failures: [String]
+                let historySaved: Bool
+            }
+            sayJSON(Outcome(moved: result.trashed.count, skipped: plan.count - result.trashed.count,
+                            failures: result.failures.map { "\($0.name): \($0.reason)" }, historySaved: historySaved))
+            return progress.interrupted ? 130 : (result.trashed.count == plan.count ? 0 : 1)
+        }
+        if !historySaved {
             say(Style.yellow("Could not save history. Check the Prune application support folder."))
         }
         let notReached = progress.interrupted ? plan.count - result.trashed.count - result.failures.count : 0
@@ -211,17 +298,50 @@ enum Commands {
         if o.path != nil, !o.names.isEmpty { fail("give the folder once: either --path DIR or a plain PATH") }
         if o.names.count > 1 { fail("analyze takes one folder, got \(o.names.count): \(o.names.joined(separator: " "))") }
         let raw = (o.path ?? o.names.first ?? "~") as NSString
-        let root = URL(fileURLWithPath: raw.expandingTildeInPath).standardizedFileURL
+        let requested = URL(fileURLWithPath: raw.expandingTildeInPath).standardizedFileURL
+        let root = o.json ? requested.withUnsafeFileSystemRepresentation { path in
+            guard let path, let resolved = realpath(path, nil) else { return requested }
+            defer { free(resolved) }
+            return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
+        } : requested
         var isDir: ObjCBool = false
         guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDir), isDir.boolValue else {
             fail("not a folder: \(root.path)")
         }
         note("Measuring \(Fmt.tilde(root.path)). This can take a while on big folders…")
-        let children = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil,
-                                                                     options: [.skipsHiddenFiles])) ?? []
+        let children: [URL]
+        do {
+            children = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil,
+                                                                   options: [.skipsHiddenFiles])
+        } catch {
+            fail("can't read folder: \(root.path): \(error.localizedDescription)")
+        }
         var sizes: [(URL, Int64)] = children.map { ($0, Sizer.size(of: $0)) }
         sizes.sort { $0.1 > $1.1 }
         let total = sizes.reduce(Int64(0)) { $0 + $1.1 }
+
+        if o.json {
+            struct Entry: Encodable {
+                let path: String
+                let bytes: Int64
+            }
+            struct Report: Encodable {
+                let root: String
+                let totalBytes: Int64
+                let entries: [Entry]
+                let largeFiles: [Entry]
+            }
+            note("Looking for large files…")
+            let large = LargeFileScanner.scan(root: root, progress: ScanProgress()).sorted { $0.size > $1.size }
+            let report = Report(
+                root: root.path,
+                totalBytes: total,
+                entries: sizes.prefix(o.top).filter { $0.1 > 0 }.map { Entry(path: $0.0.path, bytes: $0.1) },
+                largeFiles: large.prefix(o.top).map { Entry(path: $0.url.path, bytes: $0.size) }
+            )
+            sayJSON(report)
+            return
+        }
 
         say(Style.bold("Folders in \(Fmt.tilde(root.path))") + Style.dim("  (total \(bytes(total)))"))
         for (url, size) in sizes.prefix(o.top) where size > 0 {
@@ -249,6 +369,27 @@ enum Commands {
         let groups = o.photos ? DuplicateFinder.similarPhotos(progress: progress, in: folders)
                               : DuplicateFinder.identical(progress: progress, in: folders)
         let sorted = groups.sorted { $0.wasted > $1.wasted }
+        if o.json {
+            struct Copy: Encodable {
+                let path: String
+                let bytes: Int64
+            }
+            struct Group: Encodable {
+                let id: UUID
+                let wastedBytes: Int64
+                let copies: [Copy]
+            }
+            struct Report: Encodable {
+                let groupCount: Int
+                let groups: [Group]
+            }
+            sayJSON(Report(groupCount: sorted.count, groups: sorted.prefix(o.top).map { group in
+                Group(id: group.id, wastedBytes: group.wasted, copies: group.files.map {
+                    Copy(path: $0.url.path, bytes: $0.size)
+                })
+            }))
+            return 0
+        }
         guard !sorted.isEmpty else {
             say("No duplicates found.")
             return 0
@@ -279,6 +420,7 @@ enum Commands {
     // MARK: uninstall
 
     static func uninstall(_ o: Options) -> Int32 {
+        if o.path != nil || o.json { return RemovalCommand.app(o) }
         note("Reading installed apps…")
         let apps = Scanner().scanApps().sorted { $0.totalSize > $1.totalSize }
         if o.names.isEmpty {
@@ -313,11 +455,28 @@ enum Commands {
 
     // MARK: status
 
-    static func status() {
+    static func status(_ o: Options) {
         let disk = DiskInfo.current()
         let mem = memory()
         var loads = [Double](repeating: 0, count: 3)
         getloadavg(&loads, 3)
+        if o.json {
+            struct Capacity: Encodable {
+                let used: Int64
+                let total: Int64
+            }
+            struct Report: Encodable {
+                let disk: Capacity
+                let freeDiskBytes: Int64
+                let memory: Capacity
+                let load: [Double]
+                let uptimeSeconds: Double
+            }
+            sayJSON(Report(disk: Capacity(used: disk.used, total: disk.total), freeDiskBytes: disk.free,
+                           memory: Capacity(used: mem.used, total: mem.total), load: loads,
+                           uptimeSeconds: ProcessInfo.processInfo.systemUptime))
+            return
+        }
         let memFraction = mem.total > 0 ? Double(mem.used) / Double(mem.total) : 0
         say(column(Style.bold("Disk"), 10) + bar(disk.usedFraction) + "  " + bytes(disk.used) + " of " + bytes(disk.total)
             + Style.dim(", " + bytes(disk.free) + " free"))

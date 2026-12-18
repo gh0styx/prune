@@ -37,7 +37,7 @@ enum Catalog {
     }
 
     /// Runs the jobs for the given categories (in parallel) and returns the kept items per category.
-    static func scan(_ categories: Set<CategoryID>, scanner: Scanner = Scanner()) -> [CategoryID: [CleanItem]] {
+    static func scan(_ categories: Set<CategoryID>, scanner: Scanner = Scanner(), localDockerOnly: Bool = false) -> [CategoryID: [CleanItem]] {
         var result: [CategoryID: [CleanItem]] = [:]
         let lock = NSLock()
         let selected = jobs(scanner: scanner).filter { cats, _ in cats.contains { categories.contains($0) } }
@@ -51,7 +51,7 @@ enum Catalog {
             lock.unlock()
         }
         if categories.contains(.docker) {
-            let docker = scanner.scanDocker()
+            let docker = scanner.scanDocker(localOnly: localDockerOnly)
             result[.docker] = keep(docker.items)
         }
         return result

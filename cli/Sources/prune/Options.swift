@@ -11,17 +11,18 @@ struct Options {
     var list = false                // scan: print every item
     var photos = false              // duplicates: similar photos too
     var keep = KeepRule.largest     // duplicates: which copy stays
-    var json = false                // history: JSON output
+    var json = false                // scan, analyze, duplicates, status, history: JSON output
     var items = false               // history: list each entry's items
     var due = false                 // rules run: only rules that are due
     var dryRun = false              // restore, rules run: show the plan only, even with --yes
     var top = 15
     var limit = 20
     var path: String? = nil         // analyze: folder to look in
+    var expectedPreview: String? = nil
     var help = false
     var version = false
 
-    static let commands = ["scan", "clean", "purge", "analyze", "duplicates", "uninstall", "status", "history", "optimize",
+    static let commands = ["capabilities", "scan", "clean", "purge", "analyze", "duplicates", "uninstall", "trash", "status", "history", "optimize",
                            "login-items", "security", "servers", "ignore", "rules"]
 
     static func parse(_ args: [String]) -> Options {
@@ -58,6 +59,7 @@ struct Options {
                 guard let limit = Int(value(a)), limit > 0 else { fail("--limit must be a positive integer", code: 2) }
                 o.limit = limit
             case "--path": o.path = value(a)
+            case "--expect": o.expectedPreview = value(a)
             default:
                 if a.hasPrefix("-") { fail("unknown option \(a). Run prune --help.") }
                 if o.command.isEmpty { o.command = a } else { o.names.append(a) }

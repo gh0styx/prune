@@ -113,6 +113,19 @@ enum Extras {
         }
         note("Looking for dev servers…")
         let servers = DevServerScanner.scan().filter { o.all || $0.isLikelyDevServer }
+        if o.json {
+            struct Row: Encodable {
+                let pid: Int32
+                let name: String
+                let kind: String
+                let ports: [Int]
+                let memoryBytes: Int64
+                let folder: String?
+            }
+            sayJSON(servers.map { Row(pid: $0.pid, name: $0.processName, kind: $0.kind.label,
+                                      ports: $0.ports, memoryBytes: $0.memoryBytes, folder: $0.cwd) })
+            return 0
+        }
         if servers.isEmpty {
             say("No dev servers running. Use --all to show every listening process.")
             return 0

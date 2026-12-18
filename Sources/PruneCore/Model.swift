@@ -180,9 +180,16 @@ struct DiskInfo: Equatable {
 
     static func current() -> DiskInfo {
         let url = URL(fileURLWithPath: "/")
-        let v = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey])
-        return DiskInfo(total: Int64(v?.volumeTotalCapacity ?? 0),
-                        free: v?.volumeAvailableCapacityForImportantUsage ?? 0)
+        let v = try? url.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey,
+                                                  .volumeAvailableCapacityForImportantUsageKey])
+        let total = v?.volumeTotalCapacity.map(Int64.init)
+        let available = v?.volumeAvailableCapacity.map(Int64.init)
+        let important = v?.volumeAvailableCapacityForImportantUsage
+        let free = max(important ?? 0, available ?? 0)
+        if let total, important != nil || available != nil { return DiskInfo(total: total, free: free) }
+        let fallback = try? FileManager.default.attributesOfFileSystem(forPath: url.path)
+        return DiskInfo(total: total ?? (fallback?[.systemSize] as? NSNumber)?.int64Value ?? 0,
+                        free: max(free, (fallback?[.systemFreeSize] as? NSNumber)?.int64Value ?? 0))
     }
 }
 

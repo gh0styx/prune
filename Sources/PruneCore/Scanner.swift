@@ -249,9 +249,10 @@ struct Scanner: Sendable {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
-    func scanDocker(using binary: String? = nil) -> (status: DockerStatus, items: [CleanItem]) {
+    func scanDocker(using binary: String? = nil, localOnly: Bool = false) -> (status: DockerStatus, items: [CleanItem]) {
         guard let docker = binary ?? Self.dockerBinary() else { return (.notInstalled, []) }
         guard let target = DockerTarget.current(using: docker),
+              !localOnly || target.endpoint.hasPrefix("unix:///"),
               let out = Shell.run(docker, target.arguments + ["system", "df", "--format", "{{.Type}}\t{{.TotalCount}}\t{{.Reclaimable}}"]),
               DockerTarget.current(using: docker) == target else {
             return (.notRunning, [])
@@ -665,12 +666,20 @@ enum Trasher {
         trash(items, shouldStop: { false }, onRecord: onRecord)
     }
 
-    static func trash(_ items: [CleanItem], shouldStop: () -> Bool, onRecord: ((HistoryEntry) -> Void)? = nil) -> Result {
+    static func trash(_ items: [CleanItem], shouldStop: () -> Bool, reviewed: [String: FileIdentity]? = nil,
+                      onRecord: ((HistoryEntry) -> Void)? = nil) -> Result {
         var result = Result(entry: HistoryEntry(date: Date(), items: []))
         // The list may have changed in the other front end since this one read it.
         IgnoreList.reload()
         for item in items {
-            if shouldStop() { break }
+            if shouldStop() || (reviewed != nil && !result.failures.isEmpty) { break }
+            if let reviewed {
+                guard item.command == nil, let expected = reviewed[item.id],
+                      FileIdentity.of(path: item.url.path) == expected else {
+                    result.failures.append(Failure(name: item.name, reason: tr("Item changed since preview. Scan again."), id: item.id))
+                    break
+                }
+            }
             // Checked first, because command items never reach `isSafe`.
             if !item.reportOnly && IgnoreList.protects(item.url) {
                 result.failures.append(Failure(name: item.name, reason: tr("In your never-clean list, or holds something that is."),

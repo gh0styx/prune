@@ -12,6 +12,11 @@ enum HistoryCommand {
         case "restore":
             guard o.names.count == 2 else { fail("use: prune history restore <entry-id|all> [--yes] [--dry-run]", code: 2) }
             return restore(o, query: o.names[1])
+        case "restore-item":
+            guard o.names.count == 2, let id = UUID(uuidString: o.names[1]) else {
+                fail("use: prune history restore-item <item-uuid> [--yes]", code: 2)
+            }
+            return restoreItem(o, id: id)
         default:
             fail("use: prune history [show <id>|restore <id|all>] [--items] [--json]", code: 2)
         }
@@ -98,6 +103,24 @@ enum HistoryCommand {
             printEntry(e, df: df)
             printItems(e)
         }
+        return 0
+    }
+
+    private static func restoreItem(_ o: Options, id: UUID) -> Int32 {
+        let matching = HistoryFile.load().flatMap(\.items).filter { $0.id == id }
+        guard matching.count == 1, let item = matching.first else { fail("cleanup item not found") }
+        if let reason = HistoryRestorer.skipReason(item) { fail(reason) }
+        if !o.yes {
+            if o.json { sayJSON(["originalPath": item.originalPath]) }
+            else { say("Would put back \(item.originalPath). Add --yes to restore it.") }
+            return 0
+        }
+        let outcome = HistoryRestorer.restore([item])
+        guard outcome.restored.count == 1 else {
+            fail("could not restore; the item may have changed, its disk may be disconnected, or its original path is occupied")
+        }
+        if o.json { sayJSON(["historySaved": outcome.saved]) }
+        else { say(outcome.saved ? "Restored \(item.originalPath)" : "Restored, but could not update history.") }
         return 0
     }
 

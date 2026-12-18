@@ -3,8 +3,8 @@ import Foundation
 // prune — terminal companion to Prune.app. Uses the same scanners and Trash rules as the app.
 // Nothing is removed without --yes, and removal always goes to the Trash (recoverable until you empty it).
 
-/// Shared with Prune.app (Sources/PruneCore/AppVersion.swift).
-let cliVersion = AppVersion.current
+/// CLI-only releases may ship separately from the macOS app.
+let cliVersion = "0.1.15"
 
 enum Help {
     static func print() {
@@ -16,6 +16,7 @@ enum Help {
           prune <command> [groups] [options]
 
         \(Style.bold("Commands"))
+          capabilities   machine-readable compatibility information
           scan       show what can be reclaimed (changes nothing)
           clean      move junk caches and logs to the Trash (Docker, Time Machine snapshots
                      and simulator runtimes are removed for good; the plan marks them)
@@ -23,9 +24,11 @@ enum Help {
           analyze    biggest folders and large files, with [PATH] (default: your home)
           duplicates find identical files (and similar photos with --photos)
           uninstall  list apps by size, or remove one with its leftovers: uninstall <name>
+          trash      review one file or folder before moving it to the Trash: trash --path PATH
           status     disk, memory, load and uptime
           history    what was moved to the Trash, most recent first, with entry ids
                      history show <id>: its items; history restore <id|all>: put items back
+                     history restore-item <item-uuid>: put one item back
           optimize   flush DNS, rebuild Spotlight and other maintenance (--yes to run)
           login-items  list startup agents; off|on <name> to change one (--yes)
           security   startup items, browser extensions and known adware (--yes trashes the removable ones)
@@ -54,7 +57,8 @@ enum Help {
           --path DIR     folder to analyze (analyze; or pass it as a plain argument)
           --top N        rows to show (default 15)
           --limit N      entries to show (default 20)
-          --json         JSON output (history)
+          --json         JSON output (scan, analyze, duplicates, status, history, trash, uninstall, servers)
+          --expect HASH  require the reviewed preview before moving items (trash, uninstall --path)
           --items        list the items of every entry (history)
           --due          only rules that are due (rules run)
           --version, -V  print the version
@@ -279,13 +283,21 @@ enum Menu {
     /// Runs one command and returns its exit code. Never exits, so the menu keeps going after it.
     static func dispatch(_ o: Options) -> Int32 {
         switch o.command {
+        case "capabilities":
+            struct Capabilities: Encodable {
+                let raycastAPI: Int
+                let version: String
+            }
+            sayJSON(Capabilities(raycastAPI: 1, version: cliVersion))
+            return 0
         case "scan": Commands.scan(o); return 0
         case "clean": return Commands.clean(o)
         case "purge": return Commands.purge(o)
         case "analyze": Commands.analyze(o); return 0
         case "duplicates": return Commands.duplicates(o)
         case "uninstall": return Commands.uninstall(o)
-        case "status": Commands.status(); return 0
+        case "trash": return RemovalCommand.file(o)
+        case "status": Commands.status(o); return 0
         case "history": return HistoryCommand.run(o)
         case "optimize": return Commands.optimize(o)
         case "login-items": return Extras.loginItems(o)

@@ -121,39 +121,54 @@ extension Scanner {
 
     static var leftoverDirs: [String] { leftoverPlaces.map(\.dir) }
 
-    /// Third-party apps in /Applications and ~/Applications, with their leftovers.
-    func scanApps() -> [AppInfo] {
-        let roots = [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")]
-        let ownID = Bundle.main.bundleIdentifier ?? "dev.prune.app"
-        var apps: [AppInfo] = []
-        for root in roots {
-            let children = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
-            // Excluded apps are not offered for uninstall.
-            for url in children where url.pathExtension == "app" && !IgnoreList.protects(url) {
-                guard let bundle = Bundle(url: url), let id = bundle.bundleIdentifier,
-                      !id.hasPrefix("com.apple."), id != ownID else { continue }
-                let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
-                let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-                let lastUsed = NSMetadataItem(url: url)?.value(forAttribute: "kMDItemLastUsedDate") as? Date
-                let size = Sizer.allocated(url)
-                let app = CleanItem(url: url, category: .apps, name: name, kind: version.isEmpty ? tr("App") : "v\(version)",
-                                    location: Fmt.tilde(root.path), size: size, lastActivity: lastUsed,
-                                    isStale: lastUsed.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false,
-                                    reason: lastUsed.map { trf("Opened %@", Fmt.relative($0)) } ?? tr("No record of it being opened"))
-                apps.append(AppInfo(item: app, leftovers: leftovers(bundleID: id, name: name),
-                                    bundleID: id, version: version, lastUsed: lastUsed))
-            }
-        }
-        return apps.sorted { $0.totalSize > $1.totalSize }
+    private var installedAppRoots: [URL] {
+        [URL(fileURLWithPath: "/Applications"), home.appending(path: "Applications")]
     }
 
-    func leftovers(bundleID: String, name: String) -> [CleanItem] {
+    /// Third-party apps in /Applications and ~/Applications, with their leftovers.
+    func scanApps() -> [AppInfo] {
+        installedAppRoots.flatMap { root in
+            let children = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+            return children.compactMap { scanApp(at: $0) }
+        }.sorted { $0.totalSize > $1.totalSize }
+    }
+
+    func hasAnotherInstall(of app: AppInfo) -> Bool {
+        installedAppRoots.contains { root in
+            let children = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+            return children.contains { candidate in
+                candidate.pathExtension == "app" && candidate.standardizedFileURL.path != app.item.url.standardizedFileURL.path &&
+                    Bundle(url: candidate)?.bundleIdentifier?.caseInsensitiveCompare(app.bundleID) == .orderedSame
+            }
+        }
+    }
+
+    func scanApp(at url: URL, includeNameMatches: Bool = true) -> AppInfo? {
+        let root = url.deletingLastPathComponent()
+        let ownID = Bundle.main.bundleIdentifier ?? "dev.prune.app"
+        guard installedAppRoots.contains(where: { $0.standardizedFileURL.path == root.standardizedFileURL.path }),
+              url.pathExtension == "app", !IgnoreList.protects(url),
+              (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
+              let bundle = Bundle(url: url), let id = bundle.bundleIdentifier,
+              !id.lowercased().hasPrefix("com.apple."), id != ownID else { return nil }
+        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        let lastUsed = NSMetadataItem(url: url)?.value(forAttribute: "kMDItemLastUsedDate") as? Date
+        let app = CleanItem(url: url, category: .apps, name: name, kind: version.isEmpty ? tr("App") : "v\(version)",
+                            location: Fmt.tilde(root.path), size: Sizer.allocated(url), lastActivity: lastUsed,
+                            isStale: lastUsed.map { Date().timeIntervalSince($0) > Self.staleAfter } ?? false,
+                            reason: lastUsed.map { trf("Opened %@", Fmt.relative($0)) } ?? tr("No record of it being opened"))
+        return AppInfo(item: app, leftovers: leftovers(bundleID: id, name: name, includeNameMatches: includeNameMatches),
+                       bundleID: id, version: version, lastUsed: lastUsed)
+    }
+
+    func leftovers(bundleID: String, name: String, includeNameMatches: Bool = true) -> [CleanItem] {
         let library = home.appending(path: "Library")
         var seen = Set<String>()
         var items: [CleanItem] = []
         for place in Self.leftoverPlaces {
-            let names = place.byID.map { String(format: $0, bundleID) } + place.byName.map { String(format: $0, name) }
-            for entry in names {
+            let names = place.byID.map { String(format: $0, bundleID) } + (includeNameMatches ? place.byName.map { String(format: $0, name) } : [])
+            for entry in names where !entry.isEmpty && entry != "." && entry != ".." && !entry.contains("/") {
                 let url = library.appending(path: place.dir).appending(path: entry)
                 guard seen.insert(url.path).inserted, FileManager.default.fileExists(atPath: url.path),
                       !IgnoreList.protects(url) else { continue }

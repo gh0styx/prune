@@ -15,6 +15,14 @@ enum Style {
 
 func say(_ s: String = "") { print(s) }
 
+func sayJSON<T: Encodable>(_ value: T) {
+    do {
+        say(String(decoding: try JSONEncoder().encode(value), as: UTF8.self))
+    } catch {
+        fail("can't encode report: \(error.localizedDescription)")
+    }
+}
+
 /// Progress and warnings go to stderr so piping stdout (e.g. `prune history --json`) stays clean.
 func note(_ s: String) {
     FileHandle.standardError.write((s + "\n").data(using: .utf8)!)
